@@ -34,7 +34,7 @@ export default class KeysPage extends View {
     this.search.on("change", (_e, cx) => cx.notify());
     this.keyInput = InputState.new({ placeholder: "or type it, e.g. ctrl-shift-t" });
     this.keyInput.on("change", (_e, cx) => this.typed(this.keyInput.value(), cx));
-    this.keyInput.on("submit", (_e, cx) => this.applyEdit(cx));
+    this.keyInput.on("submit", (_e, cx) => this.guard(() => this.applyEdit(cx), cx));
     this.addSection = InputState.new({ value: "global" });
     this.addKeyInput = InputState.new({ placeholder: "key, e.g. ctrl-alt-p" });
     this.addAction = InputState.new({ placeholder: "action, e.g. mod.open:pinpoint" });
@@ -79,9 +79,9 @@ export default class KeysPage extends View {
       this.text = text;
       this.map = map;
       return true;
-    } catch {
+    } catch (e) {
       await this.load(false);
-      this.notice = "keys.json changed on disk, reloaded: your change was not saved";
+      this.notice = `Not saved (${String(e?.message ?? e)}); keys.json reloaded`;
       return false;
     }
   }
@@ -93,6 +93,16 @@ export default class KeysPage extends View {
       if (await this.write(map)) this.notice = message;
       cx.notify();
     });
+  }
+
+  // Errors thrown in click handlers vanish silently: show them on the page instead.
+  guard(fn, cx) {
+    try {
+      fn();
+    } catch (e) {
+      this.notice = `Error: ${String(e?.message ?? e)}`;
+      cx.notify();
+    }
   }
 
   startEdit(row, cx) {
@@ -111,7 +121,12 @@ export default class KeysPage extends View {
 
   applyEdit(cx) {
     const e = this.edit;
-    if (!e?.chord || e.chord.startsWith("!")) return;
+    if (!e) return;
+    // Read the typed box now rather than trusting its "change" events to have arrived.
+    const typed = this.keyInput.value().trim();
+    if (typed) e.chord = normalizeChord(typed) ?? `!${typed}`;
+    if (!e.chord) { e.hint = "Press a key in the left box, or type one in the right box"; cx.notify(); return; }
+    if (e.chord.startsWith("!")) { cx.notify(); return; }
     if (e.chord === e.key) { this.edit = null; cx.notify(); return; }
     if (findConflict(this.base(), e.section, e.chord, e.key) && !e.confirm) { e.confirm = true; cx.notify(); return; }
     this.save(rebind(this.base(), e.section, e.key, e.chord), `${e.key} is now ${e.chord}`, cx);
@@ -139,7 +154,7 @@ export default class KeysPage extends View {
 
     const button = (id, label, onClick, color = t.muted) => div().id(id).px(8).h(24).flex().items_center().rounded(6)
       .cursor_pointer().text_size(12).text_color(color).hover((s) => s.bg(t.hover).text_color(t.foreground))
-      .on_click((_e, cx) => onClick(cx)).child(label);
+      .on_click((_e, cx) => this.guard(() => onClick(cx), cx)).child(label);
     const box = (state, w) => Input.new(state).h(28).w(w).px(8).rounded(6).border_1().border_color(t.border).bg(t.background).text_size(12.5).text_color(t.foreground);
 
     const tag = (r) => {
@@ -162,7 +177,7 @@ export default class KeysPage extends View {
             .on_key_down((ev, cx) => {
               cx.stop_propagation(); // Escape here cancels the edit, not the dialog
               if (ev.key === "escape") { this.edit = null; cx.notify(); return; }
-              if (ev.key === "enter") { this.applyEdit(cx); return; }
+              if (ev.key === "enter") { this.guard(() => this.applyEdit(cx), cx); return; }
               const chord = chordFromEvent(ev);
               // Clear the typed box first: if set_value fires "change", typed("") must not wipe the chord.
               if (chord) { this.keyInput.set_value(""); this.edit.chord = chord; this.edit.confirm = false; cx.notify(); }
@@ -173,6 +188,7 @@ export default class KeysPage extends View {
           .child(button("ss-edit-save", e.confirm ? "Replace" : "Save", (cx) => this.applyEdit(cx), t.accent))
           .child(button("ss-edit-cancel", "Cancel", (cx) => { this.edit = null; cx.notify(); })))
         .when(bad, (el) => el.child(div().text_size(12).text_color(t.blocked).child(`Not a key: ${e.chord.slice(1)}`)))
+        .when(!e.chord && Boolean(e.hint), (el) => el.child(div().text_size(12).text_color(t.blocked).child(e.hint)))
         .when(Boolean(conflict), (el) => el.child(div().text_size(12).text_color(t.working).child(`Replaces ${describe(conflict)}`)))
         .when(Boolean(e.chord) && !bad && isTerminalKey(e.chord), (el) => el.child(div().text_size(12).text_color(t.working)
           .child(`Programs in the terminal use ${e.chord}`)))

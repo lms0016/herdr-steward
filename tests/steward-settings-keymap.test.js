@@ -202,3 +202,18 @@ test("actionLabel reads like the built-in help", () => {
   assert.equal(actionLabel("send:\u0017"), 'type "\\u0017"');
   assert.equal(actionLabel({ command: "layout.resize", args: { px: 240 } }), 'layout.resize {"px":240}');
 });
+
+test("edits work without structuredClone, which Herdr's QuickJS lacks", () => {
+  const saved = globalThis.structuredClone;
+  globalThis.structuredClone = undefined;
+  try {
+    const moved = rebind(full, "global", "ctrl-shift-t", "ctrl-alt-t");
+    assert.equal(moved.global["ctrl-alt-t"], "tab.new");
+    assert.equal(addKey(full, "global", "f9", "tab.new").global.f9, "tab.new");
+    assert.equal(removeKey(full, "global", "f2").global["ctrl-tab"], "tab.next");
+    const missing = { global: { ...full.global } };
+    assert.deepEqual(autoFill(missing, D).added, [D[4]]);
+  } finally {
+    globalThis.structuredClone = saved;
+  }
+});

@@ -16,7 +16,8 @@ const NAMED_KEYS = new Set([
 const isKeyName = (k) => NAMED_KEYS.has(k) || (k.length === 1 && /\S/.test(k));
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-const clone = (map) => structuredClone(map ?? {});
+// keys.json is plain JSON, and Herdr's QuickJS has no structuredClone.
+const clone = (map) => JSON.parse(JSON.stringify(map ?? {}));
 
 // "Shift-Ctrl-T" -> "ctrl-shift-t"; null when it isn't modifiers plus one key.
 export function normalizeChord(text) {
