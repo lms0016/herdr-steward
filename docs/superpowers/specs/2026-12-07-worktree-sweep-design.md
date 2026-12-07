@@ -50,7 +50,7 @@ Herdr 內建的「Remove worktree」（Space 右鍵）只能刪**開著 Space �
 - 只列 linked worktree，主 checkout 不列。
 - git 自己記錄、但資料夾已經不在的（`prunable`）也列出來，標成「資料夾已不在」，
   按鈕是「Prune」（`git worktree prune`，只清 git 的紀錄，不碰任何檔案）。
-  `prune` 一次清掉整個 repo 的這類紀錄，所以按鈕以 repo 為單位（文字寫「Prune N in <repo>」），
+  `prune` 一次清掉整個 repo 的這類紀錄，所以按鈕以 repo 為單位（文字寫`Prune N in <repo>`），
   也**不算進** Remove all clean。**設計者的決定。**
 
 ### 能不能刪：三條規則（使用者確認）
