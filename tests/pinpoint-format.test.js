@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { shotName, parseStatus, locatorText } from "../mods/pinpoint/format.js";
+import { shotName, parseStatus, locatorText, needsDialog } from "../mods/pinpoint/format.js";
 
 test("shotName pads every field", () => {
   assert.equal(shotName(new Date(2026, 0, 2, 3, 4, 5)), "2026-01-02-030405.png");
@@ -35,4 +35,16 @@ test("locatorText lists overlays", () => {
 test("locatorText rounds float noise in zoom", () => {
   const t = locatorText({ layout: "main", x: 0, y: 0, width: 10, height: 10, zoom: 1.2000000476837158, overlays: [], shot: "s.png" });
   assert.match(t, /\| zoom=1\.2 \|/);
+});
+
+test("needsDialog is false with nothing else open", () => {
+  assert.equal(needsDialog([]), false);
+});
+
+test("needsDialog ignores toasts", () => {
+  assert.equal(needsDialog(["toast", "toast"]), false);
+});
+
+test("needsDialog is true when a dialog is open", () => {
+  assert.equal(needsDialog(["frame-settings"]), true);
 });
