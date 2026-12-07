@@ -7,7 +7,7 @@ import { h_flex } from "gpui-base";
 import { agents, appHome, checking, exec, focused, layout, notify, spaces, theme, window } from "herdr";
 import {
   agentCounts, githubBranchUrl, homeLabel, isLinkedWorktree, issueLabel, parseGitStatus, parseIssueCount,
-  sheetLeftOffset, upstreamRemote,
+  sheetLeftOffset, sidebarIsRail, upstreamRemote,
 } from "./format.js";
 import { parseRemote, pwshArgs } from "./github.js";
 import { STATS_SCRIPT, loadLevel, parseStats, statsLabels } from "./stats.js";
@@ -17,6 +17,8 @@ const POLL_MS = 5000;
 const ISSUES_MS = 60_000;
 // Each reading spawns pwsh (~0.8 s of work), so every 10 s is the compromise.
 const STATS_MS = 10_000;
+// Height of one line of machine load labels; see the stats group in render().
+const STATS_LINE = 16;
 
 // How to hand a URL to the person's browser. On Windows, explorer.exe passes it
 // to the already-running desktop shell, so the browser does not inherit the
@@ -140,48 +142,58 @@ export default class StewardStatus extends View {
     }
 
     const icon = (name, color) => svg(`mods/workspace-chrome/${name}.svg`).size(13).text_color(color);
-    const item = (...kids) => h_flex().gap(5).items_center().children(kids);
+    const item = (...kids) => h_flex().flex_none().gap(5).items_center().children(kids);
     const g = this.git;
     // Only the focused repo's count: a stale one from the previous repo would mislead.
     const issues = g?.repo && this.issues?.slug === g.repo.slug ? this.issues : null;
     const n = agentCounts(agents());
     const dot = (color, count, word) =>
       item(div().size(7).rounded(4).bg(color), div().child(`${count} ${word}`));
+    const root = layout();
 
     // Insets line the text up with the pane header inside the sheet card above.
     // The card stops 8px short of this block's right edge; on the left it is
     // flush, or pushed in by the margin shown while the sidebar is hidden.
-    return h_flex().size_full().pl(15 + sheetLeftOffset(layout())).pr(23).gap(14).items_center()
-      .bg(t.chrome).border_t(1).border_color(t.border)
+    // The hairline matches the sidebar footer's: none beside the icon rail.
+    // Too narrow for everything: the machine load gives way first, then the
+    // branch name is cut short.
+    return h_flex().size_full().pl(15 + sheetLeftOffset(root)).pr(23).gap(14).items_center()
+      .bg(t.chrome).border_t(1).border_color(sidebarIsRail(root) ? t.chrome : t.border)
       .text_size(11.8).text_color(t.muted)
       .when(Boolean(this.label), (el) => el.child(
-        div().px(6).rounded(3).bg(t.blocked).text_color(t.background).font_semibold().child(this.label)))
+        div().flex_none().px(6).rounded(3).bg(t.blocked).text_color(t.background).font_semibold().child(this.label)))
       .when(Boolean(g), (el) => el
-        .child(item(icon("git-branch", t.muted),
-          h_flex().id("branch").items_center().px(3).rounded(3)
-            .when(g.worktree, (el) => el.child(div().text_color(t.accent).child("[worktree]")))
-            .child(div().text_color(t.foreground).child(g.branch))
+        // The only part of the left side that shrinks: a long branch name ends in "…".
+        .child(h_flex().flex_shrink_1().min_w(0).gap(5).items_center()
+          .child(icon("git-branch", t.muted).flex_none())
+          .child(h_flex().id("branch").min_w(0).items_center().px(3).rounded(3)
+            .when(g.worktree, (el) => el.child(div().flex_none().text_color(t.accent).child("[worktree]")))
+            .child(div().min_w(0).truncate().text_color(t.foreground).child(g.branch))
             .when(Boolean(g.url), (el) => el.cursor_pointer().hover((s) => s.bg(t.hover))
               .on_click((_e, cx) => this.openUrl(g.url, cx)))))
-        .when(g.ahead > 0 || g.behind > 0, (el) => el.child(div().child(`↑${g.ahead} ↓${g.behind}`)))
-        .when(!g.upstream, (el) => el.child(div().text_color(t.dim).child("no upstream")))
+        .when(g.ahead > 0 || g.behind > 0, (el) => el.child(div().flex_none().child(`↑${g.ahead} ↓${g.behind}`)))
+        .when(!g.upstream, (el) => el.child(div().flex_none().text_color(t.dim).child("no upstream")))
         .child(g.changes > 0
           ? item(icon("square-pen", t.done), div().text_color(t.done).child(`${g.changes} changed`))
-          : div().text_color(t.dim).child("clean"))
+          : div().flex_none().text_color(t.dim).child("clean"))
         .when(Boolean(issues), (el) => el.child(
-          h_flex().id("issues").items_center().gap(5).px(3).rounded(3).cursor_pointer()
+          h_flex().id("issues").flex_none().items_center().gap(5).px(3).rounded(3).cursor_pointer()
             .hover((s) => s.bg(t.hover))
             .on_click((_e, cx) => this.openUrl(`https://github.com/${issues.slug}/issues`, cx))
             .child(icon("circle-check", issues.count ? t.foreground : t.dim))
             .child(div().text_color(issues.count ? t.foreground : t.dim).child(issueLabel(issues.count))))))
       .child(div().flex_1())
-      .when(Boolean(this.stats), (el) => el.child(h_flex().gap(12).items_center().children(
-        statsLabels(this.stats).map((l) => {
-          const level = loadLevel(l.load);
-          const color = level === "high" ? t.blocked : level === "warm" ? t.working : t.muted;
-          return div().text_color(color).child(l.text);
-        }))))
-      .when(Boolean(this.stats), (el) => el.child(div().w(1).h(12).bg(t.border)))
+      // One line tall and wrapping: a label that does not fit drops to a second
+      // line that is clipped away, so VRAM goes first, then GPU, RAM and CPU,
+      // each whole. Its large shrink factor makes it give way before the branch.
+      .when(Boolean(this.stats), (el) => el.child(h_flex().flex_wrap().justify_end().flex_shrink(1000).min_w(0)
+        .h(STATS_LINE).overflow_hidden().gap(12).children(
+          statsLabels(this.stats).map((l) => {
+            const level = loadLevel(l.load);
+            const color = level === "high" ? t.blocked : level === "warm" ? t.working : t.muted;
+            return div().flex_none().h(STATS_LINE).flex().items_center().text_color(color).child(l.text);
+          }))))
+      .when(Boolean(this.stats), (el) => el.child(div().flex_none().w(1).h(12).bg(t.border)))
       .when(n.blocked > 0, (el) => el.child(dot(t.blocked, n.blocked, "blocked")))
       .when(n.working > 0, (el) => el.child(dot(t.working, n.working, "working")))
       .when(n.done > 0, (el) => el.child(dot(t.done, n.done, "done")))

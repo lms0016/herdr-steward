@@ -44,6 +44,15 @@ export function sheetLeftOffset(root) {
   return margin && !margin.hidden ? margin.size?.px ?? 0 : 0;
 }
 
+// Whether the sidebar is folded to its icon rail. The rail's footer has no
+// top hairline, so the status line drops its own to keep the bottom edge clean.
+// 160 is sheet-side's cut-off between a rail and an expanded sidebar.
+export function sidebarIsRail(root) {
+  const sidebar = findNode(root, "sidebar");
+  const px = sidebar?.size?.px;
+  return Boolean(sidebar) && !sidebar.hidden && typeof px === "number" && px < 160;
+}
+
 function findNode(node, id) {
   if (!node || typeof node !== "object") return null;
   if (node.id === id) return node;
