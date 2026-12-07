@@ -25,8 +25,9 @@ export default class IssueStart extends View {
       cx.notify();
     });
     this.input.on("submit", (_e, cx) => this.start(this.shown()[this.at], cx));
-    this.input.focus();
-    cx.timer.after(600, () => this.input.focus());
+    // The input only exists once the list has loaded, so a focus call now lands on nothing:
+    // keep the keyboard on the root (Esc works while loading) and move it after loading.
+    this.handle.focus();
     // `herdr-app check` runs init for real: don't call git or GitHub there.
     if (checking()) return;
     cx.spawn(async (cx) => {
@@ -41,6 +42,8 @@ export default class IssueStart extends View {
       this.issues = list.issues;
       this.stage = "list";
       cx.notify();
+      this.handle.focus();
+      cx.timer.after(100, () => this.input.focus());
     });
   }
 

@@ -60,11 +60,17 @@ export function parseRemote(remoteUrl) {
   return { account, slug: `${owner}/${repo}` };
 }
 
-const quote = (s) => `'${String(s).replace(/'/g, "''")}'`;
+// PowerShell treats the curly quotes U+2018..U+201B as single quotes too; doubling escapes each.
+const quote = (s) => `'${String(s).replace(/['‘’‚‛]/g, (c) => c + c)}'`;
 
 // exec has no env option: fetch the token inside pwsh so it never appears on a command line.
+// Stop on the first error (a missing gh would otherwise exit 0 with empty output), print plain
+// UTF-8 text, and refuse to fall back to the active account when the token lookup fails.
 export function pwshArgs(account, ghArgs) {
-  const script = `$env:GH_TOKEN = gh auth token -u ${quote(account)}; & gh ${ghArgs.map(quote).join(" ")}; exit $LASTEXITCODE`;
+  const script =
+    "$ErrorActionPreference = 'Stop'; $PSStyle.OutputRendering = 'PlainText'; [Console]::OutputEncoding = [Text.Encoding]::UTF8; " +
+    `$env:GH_TOKEN = gh auth token -u ${quote(account)}; if (-not $env:GH_TOKEN) { exit 1 }; ` +
+    `& gh ${ghArgs.map(quote).join(" ")}; exit $LASTEXITCODE`;
   return ["-NoProfile", "-Command", script];
 }
 

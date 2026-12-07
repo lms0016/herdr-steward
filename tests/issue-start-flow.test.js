@@ -67,6 +67,24 @@ test("listIssues passes --repo through pwsh and parses the json", async () => {
   assert.doesNotMatch(io.calls[0].line, /auth switch/);
 });
 
+test("findRepo uses the submodule itself, not the superproject", async () => {
+  const io = fakeIo({ rules: [
+    ["--git-common-dir", ok("D:/s/.git/modules/child")],
+    ["--show-toplevel", ok("D:/s/child")],
+    ["remote get-url origin", ok("git@github.com:lms0016/child.git")],
+  ] });
+  const r = await findRepo(io, { folder: "D:/s/child", machine: null }, null);
+  assert.deepEqual(r, { ok: true, main: "D:/s/child", name: "child", account: "lms0016", slug: "lms0016/child" });
+  assert.equal(io.calls.find((c) => c.line.includes("remote get-url")).opts.cwd, "D:/s/child");
+});
+
+test("listIssues shows stderr when gh prints nothing", async () => {
+  const io = fakeIo({ rules: [["pwsh", { code: 0, stdout: "", stderr: "gh: The term 'gh' is not recognized" }]] });
+  const r = await listIssues(io, repo);
+  assert.equal(r.ok, false);
+  assert.match(r.error, /not recognized/);
+});
+
 test("listIssues turns a rejection into an error", async () => {
   const io = fakeIo({ rules: [["pwsh", new Error("pwsh not found")]] });
   const r = await listIssues(io, repo);

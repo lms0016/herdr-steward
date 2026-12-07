@@ -33,7 +33,15 @@ test("parseRemote maps owners and the github-im alias", () => {
 test("pwshArgs fetches the token inside the shell and quotes every argument", () => {
   const [a, b, script] = pwshArgs("lms0016", ["issue", "list", "--search", "it's $x; rm"]);
   assert.deepEqual([a, b], ["-NoProfile", "-Command"]);
-  assert.equal(script, "$env:GH_TOKEN = gh auth token -u 'lms0016'; & gh 'issue' 'list' '--search' 'it''s $x; rm'; exit $LASTEXITCODE");
+  assert.equal(script,
+    "$ErrorActionPreference = 'Stop'; $PSStyle.OutputRendering = 'PlainText'; [Console]::OutputEncoding = [Text.Encoding]::UTF8; " +
+    "$env:GH_TOKEN = gh auth token -u 'lms0016'; if (-not $env:GH_TOKEN) { exit 1 }; " +
+    "& gh 'issue' 'list' '--search' 'it''s $x; rm'; exit $LASTEXITCODE");
+});
+test("pwshArgs doubles curly single quotes too", () => {
+  const [, , script] = pwshArgs("lms0016", ["x’; Write-Output PWNED; ‘", "‚‛"]);
+  assert.ok(script.includes("'x’’; Write-Output PWNED; ‘‘'"));
+  assert.ok(script.includes("'‚‚‛‛'"));
 });
 test("firstMessage is the fixed sentence", () => {
   assert.equal(firstMessage(5), "分析 issue #5：先讀 issue 內容和相關程式碼，提出做法，先不要動手改。");

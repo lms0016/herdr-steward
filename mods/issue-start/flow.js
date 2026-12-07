@@ -13,7 +13,7 @@ const fail = (error) => ({ ok: false, error });
 async function sh(io, cmd, args, cwd, timeout) {
   try {
     const r = await io.exec(cmd, args, timeout === undefined ? { cwd } : { cwd, timeout });
-    if (r.code === 0) return { ok: true, out: r.stdout };
+    if (r.code === 0) return { ok: true, out: r.stdout, stderr: r.stderr };
     return fail((r.stderr || r.stdout || `${cmd} exited with ${r.code}`).trim());
   } catch (e) {
     return fail(String(e?.message ?? e));
@@ -28,9 +28,16 @@ export async function findRepo(io, space, cwd) {
   if (!dir) return fail("This space has no folder.");
   const common = await git(io, dir, ["rev-parse", "--path-format=absolute", "--git-common-dir"]);
   if (!common.ok) return fail(common.error);
-  // The common dir is <main checkout>/.git, also from inside a linked worktree.
-  const main = slash(common.out.trim()).replace(/\/[^/]+$/, "");
-  const name = main.slice(main.lastIndexOf("/") + 1);
+  const top = await git(io, dir, ["rev-parse", "--show-toplevel"]);
+  if (!top.ok) return fail(top.error);
+  // Same rule as the shipped worktree mod: <main checkout>/.git names the main checkout, also
+  // from a linked worktree. Anything else (a submodule's .git/modules/<x>, a hidden .bare)
+  // has no main checkout folder, so git runs from this checkout's top level.
+  const dirOf = slash(common.out.trim());
+  const isGit = dirOf.endsWith("/.git");
+  const main = isGit ? dirOf.slice(0, -5) : slash(top.out.trim());
+  const parts = (isGit ? main : dirOf).split("/");
+  const name = parts.at(-1) === ".bare" ? parts.at(-2) : parts.at(-1);
   const origin = await git(io, main, ["remote", "get-url", "origin"]);
   const remote = origin.ok ? parseRemote(origin.out) : null;
   if (!remote) return fail("這個 repo 不是 GitHub，或帳號對應不到");
@@ -41,6 +48,7 @@ export async function listIssues(io, repo) {
   const args = ["issue", "list", "--repo", repo.slug, "--state", "open", "--limit", "100", "--json", "number,title,labels"];
   const r = await sh(io, "pwsh", pwshArgs(repo.account, args), repo.main, 60_000);
   if (!r.ok) return r;
+  if (!r.out.trim()) return fail(r.stderr?.trim() || "gh printed nothing.");
   try {
     return { ok: true, issues: JSON.parse(r.out) };
   } catch {
