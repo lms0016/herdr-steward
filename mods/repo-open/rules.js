@@ -14,15 +14,19 @@ export function slugOf(url) {
 
 const trim = (p) => String(p).replace(/[\\/]+$/, "");
 
+// The separator a root's paths use: a Windows root has backslashes, a macOS or Linux one has none.
+export const sepOf = (root) => (String(root).includes("\\") ? "\\" : "/");
+
 // Where a repo is cloned and from which URL. Company repos need a group; without one path is null.
 export function destination(root, owner, name, group) {
   const base = trim(root);
+  const s = sepOf(root);
   const o = String(owner).toLowerCase();
   if (COMPANY.has(o)) {
-    return { path: group ? `${base}\\IM\\${group}\\${name}` : null, url: `git@github-im:${owner}/${name}.git`, needsGroup: true };
+    return { path: group ? [base, "IM", group, name].join(s) : null, url: `git@github-im:${owner}/${name}.git`, needsGroup: true };
   }
   const folder = o === "imsdstc" ? "SDSTC" : "SideProjects";
-  return { path: `${base}\\${folder}\\${name}`, url: `git@github.com:${owner}/${name}.git`, needsGroup: false };
+  return { path: [base, folder, name].join(s), url: `git@github.com:${owner}/${name}.git`, needsGroup: false };
 }
 
 export function groupChoices(names) {
@@ -65,6 +69,16 @@ export function pwshArgs(account, ghArgs) {
     `$env:GH_TOKEN = gh auth token -u ${quote(account)}; if (-not $env:GH_TOKEN) { exit 1 }; ` +
     `& gh ${ghArgs.map(quote).join(" ")}; exit $LASTEXITCODE`;
   return ["-NoProfile", "-Command", script];
+}
+
+// sh does the same: the token comes from gh itself, and the account and gh's arguments arrive
+// as "$@", so nothing needs quoting. `&&` stops on a failed lookup, `-n` on an empty token.
+const SH_GH = 'GH_TOKEN=$(gh auth token -u "$1") && [ -n "$GH_TOKEN" ] || exit 1; export GH_TOKEN; shift; exec gh "$@"';
+
+// The program and arguments that run gh as `account`: pwsh on Windows, sh on macOS and Linux.
+export function ghCommand(platform, account, ghArgs) {
+  if (platform === "windows") return { cmd: "pwsh", args: pwshArgs(account, ghArgs) };
+  return { cmd: "/bin/sh", args: ["-c", SH_GH, "sh", account, ...ghArgs] };
 }
 
 // quote for use in the flow's own pwsh scripts.

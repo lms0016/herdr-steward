@@ -2,9 +2,10 @@
 // goes through `io`, so Node tests can drive it with fakes. No "herdr" imports.
 //
 // io = { exec(cmd, args, {cwd, timeout?}), run(name, args), readTextFile(path),
-//        home: string, appHome: string, spaces: {id, folder, machine}[] }
+//        home: string, appHome: string, platform: "windows" | "macos" | "linux",
+//        spaces: {id, folder, machine}[] }
 
-import { branchName, folderName, issueOfBranch, parseRemote, pwshArgs, firstMessage, parseWorktrees } from "./naming.js";
+import { branchName, folderName, issueOfBranch, parseRemote, ghCommand, firstMessage, parseWorktrees } from "./naming.js";
 
 const slash = (p) => String(p ?? "").replace(/\\/g, "/").replace(/\/+$/, "");
 const fail = (error) => ({ ok: false, error });
@@ -46,7 +47,8 @@ export async function findRepo(io, space, cwd) {
 
 export async function listIssues(io, repo) {
   const args = ["issue", "list", "--repo", repo.slug, "--state", "open", "--limit", "100", "--json", "number,title,labels"];
-  const r = await sh(io, "pwsh", pwshArgs(repo.account, args), repo.main, 60_000);
+  const gh = ghCommand(io.platform, repo.account, args);
+  const r = await sh(io, gh.cmd, gh.args, repo.main, 60_000);
   if (!r.ok) return r;
   if (!r.out.trim()) return fail(r.stderr?.trim() || "gh printed nothing.");
   try {

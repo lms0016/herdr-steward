@@ -7,13 +7,14 @@ const ok = (stdout = "") => ({ code: 0, stdout, stderr: "" });
 const fail = (stderr = "boom") => ({ code: 1, stdout: "", stderr });
 
 // rules: [substring of "cmd arg arg", result | Error]; first match wins, unmatched -> ok("").
-function fakeIo({ rules = [], settings = null, spaces = [] } = {}) {
+function fakeIo({ rules = [], settings = null, spaces = [], platform = "windows" } = {}) {
   const calls = [];
   const runs = [];
   return {
     calls,
     runs,
     home: "C:\\Users\\a",
+    platform,
     appHome: "C:/Users/a/.config/herdr-admin",
     spaces,
     async exec(cmd, args = [], opts = {}) {
@@ -65,6 +66,15 @@ test("listIssues passes --repo through pwsh and parses the json", async () => {
   assert.deepEqual(r, { ok: true, issues: [{ number: 2, title: "T", labels: [] }] });
   assert.match(io.calls[0].line, /'--repo' 'lms0016\/r'/);
   assert.doesNotMatch(io.calls[0].line, /auth switch/);
+});
+
+test("listIssues on macOS runs gh through sh as the repo's account", async () => {
+  const io = fakeIo({ platform: "macos", rules: [["/bin/sh", ok('[{"number":2,"title":"T","labels":[]}]')]] });
+  const r = await listIssues(io, repo);
+  assert.equal(r.ok, true);
+  assert.equal(io.calls[0].line.split(" ")[0], "/bin/sh");
+  assert.match(io.calls[0].line, / sh lms0016 issue list --repo lms0016\/r /);
+  assert.ok(!io.calls.some((c) => c.line.startsWith("pwsh")));
 });
 
 test("findRepo uses the submodule itself, not the superproject", async () => {

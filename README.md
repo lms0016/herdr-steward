@@ -29,7 +29,7 @@ bash scripts/deploy.sh
 | `admin/start-admin.ps1` | 僅 Windows。桌面捷徑「Herdr Admin」的啟動腳本：提權視窗，使用獨立的 core 與設定資料夾 |
 | `scripts/deploy.ps1`、`scripts/deploy.sh` | 部署腳本；`mods/`、`layouts/` 不存在時跳過 |
 | `layouts/steward-main.json` | 自己的主 layout：內建 `main` 的複製版，最下面加了狀態列 |
-| `mods/steward-status/` | 狀態列：Admin 標記、焦點終端機的 git 分支（worktree 會標 `[worktree]`；已推到 GitHub 的分支點一下開啟網頁）與變更數、repo 的 open issue 數（點一下開 `issue-start`，同 `ctrl-shift-i`）、本機 CPU／RAM／GPU／VRAM、各狀態的 agent 數。視窗太窄時 VRAM、GPU、RAM、CPU 依序整項讓位，接著分支名截斷；最右邊的齒輪開 `steward-settings` |
+| `mods/steward-status/` | 狀態列：Admin 標記、焦點終端機的 git 分支（worktree 會標 `[worktree]`；已推到 GitHub 的分支點一下開啟網頁）與變更數、repo 的 open issue 數（點一下開 `issue-start`，同 `ctrl-shift-i`）、本機 CPU／RAM／GPU／VRAM（GPU／VRAM 只有裝 NVIDIA 驅動的 Windows 有）、各狀態的 agent 數。視窗太窄時 VRAM、GPU、RAM、CPU 依序整項讓位，接著分支名截斷；最右邊的齒輪開 `steward-settings` |
 | `mods/steward-settings/` | 自己的設定頁（狀態列齒輪或 `ctrl-shift-p` 搜「Steward settings」）。Keys 頁列出 `keys.json`，標示預設／自己加的／改過的，可改鍵、新增、還原、刪除，打開時自動補回缺少的預設鍵；內建設定從頁面左下「Herdr settings →」進去 |
 | `scripts/dump-default-keys.ps1` | Herdr 升級後跑一次並提交：更新 `mods/steward-settings/default-keys.json`（預設快捷鍵快照）。版本對不上時 Keys 頁會提示且不自動補鍵 |
 | `mods/pinpoint/` | 在 Herdr 視窗上點一下，把位置與截圖交給 agent（見下方） |
@@ -96,7 +96,7 @@ bash scripts/deploy.sh
 
 - `gh` 登入 `lms0016` 與 `IM-AlanLin` 兩個帳號。mod 依 `origin` 的 owner 自己選帳號，不會 `gh auth switch`。
   對不到帳號的 repo（內網 GitLab 等）會顯示錯誤。
-- `pwsh`、`git` 在 PATH 上。
+- `git` 在 PATH 上；Windows 另外要 `pwsh`，macOS 用系統的 `/bin/sh`。
 
 ### 快捷鍵
 
@@ -109,14 +109,14 @@ bash scripts/deploy.sh
 ### 已知限制
 
 - 只支援這台電腦上的 Space。
-- 只在 Windows 驗過。
+- macOS 只驗過列出 issue；選 issue 建 worktree 的那段只在 Windows 驗過。
 
 ## repo-open
 
 按側邊欄 Spaces 旁的 `+`、「This computer」那列的 `+`，或指令面板的「Open a repo as a space」：
 
 - 列出 `lms0016` 與 `IM-AlanLin` 看得到的所有 GitHub repo（自己的、組織的、協作的），已 clone 的排前面，
-  右邊顯示它在 `D:\Projects` 底下的哪裡；沒 clone 的顯示最近 push。
+  右邊顯示它在專案根目錄底下的哪裡；沒 clone 的顯示最近 push。
 - 點已 clone 的：已經有 Space 開在那裡就切過去，否則開新 Space。
 - 點沒 clone 的：出現「Clone … to …」，按 Clone 後開 Space。位置依擁有者決定：
 
@@ -127,16 +127,17 @@ bash scripts/deploy.sh
   | 其他 | `D:\Projects\SideProjects\<名稱>` | `git@github.com:…` |
 
   組是 `D:\Projects\IM\` 底下現有的資料夾（不含 `Gitlab`、`Mail` 和點開頭的）。
-  clone 完把資料夾擁有者改成自己，免得一般權限的 git 報 dubious ownership。
+  Windows 上 clone 完會把資料夾擁有者改成自己，免得一般權限的 git 報 dubious ownership。
 - 「Open a folder…」選任意資料夾開 Space；「New empty space」就是原本的 `+`。
 
-`D:\Projects` 不存在時改用 `~\Projects`。已 clone 的判斷是掃根目錄下三層內的 `.git` 資料夾，
+專案根目錄：Windows 是 `D:\Projects`，不存在時改用 `~\Projects`；macOS 一律是 `~/Projects`，
+表格裡的位置改用 `/`。已 clone 的判斷是掃根目錄下三層內的 `.git` 資料夾，
 結果快取起來，下次打開先顯示快取再重掃。
 
 ### 已知限制
 
 - 只做這台電腦；遠端機器那列的 `+` 維持原本的新 Space。
-- 只在 Windows 驗過。
+- macOS 驗過列出 repo 與掃描已 clone 的資料夾；按 Clone 那段只在 Windows 驗過。
 
 ## 修改內建 mod 或 layout
 

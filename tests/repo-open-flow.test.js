@@ -6,13 +6,14 @@ const ok = (stdout = "") => ({ code: 0, stdout, stderr: "" });
 const fail = (stderr = "boom") => ({ code: 1, stdout: "", stderr });
 
 // rules: [substring of "cmd arg arg", result | Error]; first match wins, unmatched -> ok("").
-function fakeIo({ rules = [], spaces = [] } = {}) {
+function fakeIo({ rules = [], spaces = [], platform = "windows", home = "C:\\Users\\a" } = {}) {
   const calls = [];
   const runs = [];
   return {
     calls,
     runs,
-    home: "C:\\Users\\a",
+    home,
+    platform,
     user: "a",
     spaces,
     async exec(cmd, args = [], opts = {}) {
@@ -151,4 +152,88 @@ test("cloneRepo still opens the space when icacls fails, with a warning", async 
   assert.equal(r.ok, true);
   assert.match(r.warning, /Access is denied/);
   assert.equal(io.runs.length, 1);
+});
+
+const mac = (opts = {}) => fakeIo({ platform: "macos", home: "/Users/a", ...opts });
+
+test("findRoot on macOS is <home>/Projects without running anything", async () => {
+  const io = mac();
+  assert.equal(await findRoot(io), "/Users/a/Projects");
+  assert.equal(io.calls.length, 0);
+});
+
+test("scan on macOS reads the sh lines into clones and groups", async () => {
+  const out = [
+    "C\t/Users/a/Projects/SideProjects/herdr-steward\tgit@github.com:lms0016/herdr-steward.git",
+    "C\t/Users/a/Projects/IM/FAE/x\tgit@github-im:Intelligent-Memory-Limited/x.git",
+    "C\t/Users/a/Projects/OSS/local\t",
+    "G\tFAE",
+    "G\tMail",
+    "",
+  ].join("\n");
+  const io = mac({ rules: [["/bin/sh", ok(out)]] });
+  const s = await scan(io, "/Users/a/Projects");
+  assert.deepEqual(s, {
+    ok: true,
+    clones: {
+      "lms0016/herdr-steward": "/Users/a/Projects/SideProjects/herdr-steward",
+      "intelligent-memory-limited/x": "/Users/a/Projects/IM/FAE/x",
+    },
+    groups: ["FAE"],
+  });
+  assert.ok(!io.calls.some((c) => c.line.startsWith("pwsh")));
+  assert.equal(io.calls[0].line.split(" ").at(-1), "/Users/a/Projects");
+});
+
+test("scan's sh script finds real clones and groups", { skip: process.platform === "win32" }, async () => {
+  const { mkdtempSync, mkdirSync, writeFileSync } = await import("node:fs");
+  const { spawnSync } = await import("node:child_process");
+  const { join } = await import("node:path");
+  const { tmpdir } = await import("node:os");
+  const root = mkdtempSync(join(tmpdir(), "repo-open-"));
+  const repo = (p, url) => {
+    mkdirSync(join(root, p, ".git"), { recursive: true });
+    writeFileSync(join(root, p, ".git", "config"), url ? `[core]\n\tbare = false\n[remote "origin"]\n\turl = ${url}\n` : "[core]\n");
+  };
+  repo("SideProjects/a", "git@github.com:lms0016/a.git");
+  repo("IM/FAE/b", "git@github-im:Intelligent-Memory-Limited/b.git");
+  repo("IM/FAE/b/deeper/c", "git@github.com:lms0016/c.git"); // depth 5: past the scan
+  repo("OSS/none", null);
+  mkdirSync(join(root, "IM", "QRCA"), { recursive: true });
+  const io = {
+    platform: "macos",
+    async exec(cmd, args) {
+      const r = spawnSync(cmd, args, { encoding: "utf8" });
+      return { code: r.status, stdout: r.stdout, stderr: r.stderr };
+    },
+  };
+  const s = await scan(io, root);
+  assert.equal(s.ok, true);
+  assert.deepEqual(s.clones, {
+    "lms0016/a": join(root, "SideProjects/a"),
+    "intelligent-memory-limited/b": join(root, "IM/FAE/b"),
+  });
+  assert.deepEqual(s.groups, ["FAE", "QRCA"]);
+});
+
+test("listRepos on macOS runs gh through sh", async () => {
+  const io = mac({ rules: [["sh lms0016", ok('{"full_name":"lms0016/a","name":"a","pushed_at":"2026-01-01","owner":{"login":"lms0016"}}\n')]] });
+  const l = await listRepos(io);
+  assert.deepEqual(l.repos.map((r) => r.slug), ["lms0016/a"]);
+  assert.ok(io.calls.every((c) => c.line.startsWith("/bin/sh -c")));
+});
+
+test("cloneRepo on macOS clones to a slash path, skips icacls and opens the space", async () => {
+  const io = mac({ rules: [['test -d "$1"', fail("")]] });
+  const r = await cloneRepo(io, "/Users/a/Projects", company, "FAE");
+  assert.deepEqual(r, { ok: true, path: "/Users/a/Projects/IM/FAE/x" });
+  assert.ok(io.calls.some((c) => c.line === "git clone git@github-im:Intelligent-Memory-Limited/x.git /Users/a/Projects/IM/FAE/x"));
+  assert.ok(!io.calls.some((c) => c.line.startsWith("icacls") || c.line.startsWith("pwsh")));
+  assert.deepEqual(io.runs, [{ name: "space.new", args: { folder: "/Users/a/Projects/IM/FAE/x", machine: "" } }]);
+});
+
+test("cloneRepo on macOS refuses when the destination exists", async () => {
+  const io = mac({ rules: [['test -d "$1"', ok("")]] });
+  const r = await cloneRepo(io, "/Users/a/Projects", personal, null);
+  assert.deepEqual(r, { ok: false, error: "/Users/a/Projects/SideProjects/a already exists" });
 });

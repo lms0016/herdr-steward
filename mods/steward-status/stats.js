@@ -14,6 +14,27 @@ export const STATS_SCRIPT = [
   "@{ cpu = $cpu; free_kb = $os.FreePhysicalMemory; total_kb = $os.TotalVisibleMemorySize; gpu = $gpu } | ConvertTo-Json -Compress",
 ].join("; ");
 
+// The macOS reading, printed in the same JSON shape. CPU is the second `top` sample (the first
+// one covers the time since boot). Used memory is what Activity Monitor calls Memory Used:
+// app memory (anonymous minus purgeable) plus wired plus compressed. No GPU counters.
+export const MAC_STATS_SCRIPT = [
+  "total=$(sysctl -n hw.memsize) || exit 1",
+  "cpu=$(top -l 2 -n 0 -s 1 | awk '/^CPU usage/ { idle = $7 } END { sub(\"%\", \"\", idle); print 100 - idle }')",
+  "vm_stat | awk -v total=\"$total\" -v cpu=\"$cpu\" '" +
+    "/page size of/ { ps = $8 } /^Anonymous pages/ { anon = $3 } /^Pages purgeable/ { purge = $3 } " +
+    "/^Pages wired down/ { wired = $4 } /^Pages occupied by compressor/ { comp = $5 } " +
+    "END { used = (anon - purge + wired + comp) * ps; " +
+    "printf \"{\\\"cpu\\\":%s,\\\"free_kb\\\":%d,\\\"total_kb\\\":%d,\\\"gpu\\\":null}\\n\", cpu, (total - used) / 1024, total / 1024 }'",
+].join("\n");
+
+// How to take one reading on this platform, or null where there is none (Linux for now).
+// The first Windows run after boot loads the counter classes and can take ~40 s.
+export function statsCommand(platform) {
+  if (platform === "windows") return { cmd: "pwsh", args: ["-NoProfile", "-NonInteractive", "-Command", STATS_SCRIPT], timeout: 60000 };
+  if (platform === "macos") return { cmd: "/bin/sh", args: ["-c", MAC_STATS_SCRIPT], timeout: 30000 };
+  return null;
+}
+
 const num = (v) => (typeof v === "number" ? v : typeof v === "string" && v.trim() !== "" ? Number(v) : NaN);
 const pct = (v) => Math.max(0, Math.min(100, Math.round(v)));
 

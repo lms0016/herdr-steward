@@ -9,13 +9,13 @@ import {
   agentCounts, githubBranchUrl, homeLabel, isLinkedWorktree, issueLabel, parseGitStatus, parseIssueCount,
   sheetLeftOffset, sidebarIsRail, upstreamRemote,
 } from "./format.js";
-import { parseRemote, pwshArgs } from "./github.js";
-import { STATS_SCRIPT, loadLevel, parseStats, statsLabels } from "./stats.js";
+import { parseRemote, ghCommand } from "./github.js";
+import { statsCommand, loadLevel, parseStats, statsLabels } from "./stats.js";
 
 const POLL_MS = 5000;
 // Issue counts come from the GitHub API: ask at most once a minute per repo.
 const ISSUES_MS = 60_000;
-// Each reading spawns pwsh (~0.8 s of work), so every 10 s is the compromise.
+// Each reading spawns pwsh (~0.8 s of work) or top (~1 s), so every 10 s is the compromise.
 const STATS_MS = 10_000;
 // Height of one line of machine load labels; see the stats group in render().
 const STATS_LINE = 16;
@@ -91,7 +91,8 @@ export default class StewardStatus extends View {
     cx.spawn(async (cx) => {
       let count = null;
       try {
-        const r = await exec("pwsh", pwshArgs(repo.account, ["repo", "view", repo.slug, "--json", "issues"]), { timeout: 30000 });
+        const gh = ghCommand(window()?.platform, repo.account, ["repo", "view", repo.slug, "--json", "issues"]);
+        const r = await exec(gh.cmd, gh.args, { timeout: 30000 });
         if (r.code === 0) count = parseIssueCount(r.stdout);
       } catch {
         // count stays null: shown as "issues ?"
@@ -108,8 +109,9 @@ export default class StewardStatus extends View {
     this.statsBusy = true;
     cx.spawn(async (cx) => {
       try {
-        // The first run after boot loads the counter classes and can take ~40 s.
-        const r = await exec("pwsh", ["-NoProfile", "-NonInteractive", "-Command", STATS_SCRIPT], { timeout: 60000 });
+        const c = statsCommand(window()?.platform);
+        if (!c) return;
+        const r = await exec(c.cmd, c.args, { timeout: c.timeout });
         if (r.code === 0) this.stats = parseStats(r.stdout) ?? this.stats;
       } catch {
         // keep the last reading
