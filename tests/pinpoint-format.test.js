@@ -31,3 +31,8 @@ test("locatorText lists overlays", () => {
   const t = locatorText({ layout: "main", x: 0, y: 0, width: 10, height: 10, zoom: 1, overlays: ["settings", "toast"], shot: "s.png" });
   assert.match(t, /overlays=settings,toast/);
 });
+
+test("locatorText rounds float noise in zoom", () => {
+  const t = locatorText({ layout: "main", x: 0, y: 0, width: 10, height: 10, zoom: 1.2000000476837158, overlays: [], shot: "s.png" });
+  assert.match(t, /\| zoom=1\.2 \|/);
+});

@@ -6,7 +6,8 @@
 
 import { View, div } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { props, closeOverlay, checking, exec, notify, theme } from "herdr";
+import { props, closeOverlay, checking, exec, notify, theme, appHome, settings } from "herdr";
+import { shotName, parseStatus, locatorText } from "./format.js";
 
 export default class Pinpoint extends View {
   init(_props, cx) {
@@ -16,19 +17,40 @@ export default class Pinpoint extends View {
     this.handle.focus();
   }
 
+  zoom() {
+    return Number(settings().zoom) || 1;
+  }
+
   close() {
     closeOverlay(props().overlay);
   }
 
-  // Task 1 probe: report the click and which window `herdr-app status` reaches.
+  // Mark the spot, shoot the window with the mark on it, copy the locator, leave.
   onPick(x, y, cx) {
-    cx.spawn(async (cx) => {
-      const r = await exec("herdr-app", ["status"]);
-      let layout = "unknown";
-      try { layout = JSON.parse(r.stdout).layout; } catch {}
-      notify({ title: "pinpoint probe", body: `at=(${Math.round(x)},${Math.round(y)}) layout=${layout} size=${JSON.stringify(this.size)}` });
+    if (this.busy) return;
+    this.busy = true;
+    this.mark = { x, y };
+    cx.notify();
+    // Give the mark a frame to paint before the screenshot.
+    cx.timer.after(80, (cx) => cx.spawn(async (cx) => {
+      const home = appHome();
+      const sep = home.includes("\\") ? "\\" : "/";
+      const shot = [home, "data", "pinpoint", shotName(new Date())].join(sep);
+      const r = await exec("herdr-app", ["shot", shot]);
+      if (r.code !== 0) {
+        notify({ title: "pinpoint failed", body: (r.stderr || r.stdout).trim().split(/\r?\n/)[0], level: "error" });
+        this.close();
+        return;
+      }
+      const status = parseStatus((await exec("herdr-app", ["status"])).stdout);
+      const size = this.size ?? { width: 0, height: 0 };
+      cx.write_to_clipboard(locatorText({
+        layout: status.layout, x, y, width: size.width, height: size.height,
+        zoom: this.zoom(), overlays: status.overlays, shot,
+      }));
       this.close();
-    });
+      notify({ title: "Location copied", body: shot.split(sep).pop(), level: "success" });
+    }));
   }
 
   render(cx) {
@@ -36,6 +58,7 @@ export default class Pinpoint extends View {
     return div()
       .id("root")
       .size_full()
+      .relative()
       .when(this.handle, (el) => el.track_focus(this.handle))
       .on_key_down((e, cx) => {
         if (e.key !== "escape") return;
@@ -50,12 +73,17 @@ export default class Pinpoint extends View {
         cx.stop_propagation();
         this.onPick(e.position.x, e.position.y, cx);
       })
-      .child(
+      .when(this.mark, (el) => el.child(
+        // Event positions are window px; element lengths are unzoomed px.
+        div().absolute().left(this.mark.x / this.zoom() - 14).top(this.mark.y / this.zoom() - 14).w(28).h(28)
+          .rounded(14).border_3().border_color(t.accent),
+      ))
+      .when(!this.busy, (el) => el.child(
         h_flex().w_full().justify_center().pt(12).child(
           div().px(12).py(6).rounded(6).bg(t.popover).border_1().border_color(t.border)
             .text_size(12).text_color(t.foreground)
             .child("Click the spot to point at. Esc to cancel."),
         ),
-      );
+      ));
   }
 }

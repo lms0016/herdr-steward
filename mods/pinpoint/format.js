@@ -25,6 +25,6 @@ export function parseStatus(stdout) {
 export function locatorText({ layout, x, y, width, height, zoom, overlays, shot }) {
   const list = overlays.length ? overlays.join(",") : "none";
   return `[pinpoint] layout=${layout} | at=(${Math.round(x)},${Math.round(y)}) | ` +
-    `window=${Math.round(width)}x${Math.round(height)} | zoom=${zoom} | overlays=${list}\n` +
+    `window=${Math.round(width)}x${Math.round(height)} | zoom=${Number(Number(zoom).toFixed(2))} | overlays=${list}\n` +
     `shot=${shot}`;
 }
