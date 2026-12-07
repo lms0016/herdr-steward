@@ -1,7 +1,7 @@
 // Status line at the bottom of steward-main: which window this is (ADMIN),
 // the focused terminal's git state, and how many agents are in each state.
-// the repo's open GitHub issues. Clicking a pushed GitHub branch or the issue
-// count opens its page. On the right: CPU, RAM and GPU load of this machine.
+// the repo's open GitHub issues. Clicking a pushed GitHub branch opens its page;
+// clicking the issue count opens issue-start, same as ctrl-shift-i. On the right: CPU, RAM and GPU load of this machine.
 import { View, div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { agents, appHome, checking, exec, focused, layout, notify, run, spaces, theme, window } from "herdr";
@@ -179,7 +179,7 @@ export default class StewardStatus extends View {
         .when(Boolean(issues), (el) => el.child(
           h_flex().id("issues").flex_none().items_center().gap(5).px(3).rounded(3).cursor_pointer()
             .hover((s) => s.bg(t.hover))
-            .on_click((_e, cx) => this.openUrl(`https://github.com/${issues.slug}/issues`, cx))
+            .on_click(() => run("mod.open", { name: "issue-start" }))
             .child(icon("circle-check", issues.count ? t.foreground : t.dim))
             .child(div().text_color(issues.count ? t.foreground : t.dim).child(issueLabel(issues.count))))))
       .child(div().flex_1())
