@@ -7,19 +7,21 @@ export function parseGitStatus(stdout) {
   let head = "";
   let ahead = 0;
   let behind = 0;
-  let upstream = false;
+  let upstream = null;
+  let tracked = false;
   let changes = 0;
   for (const line of stdout.split(/\r?\n/)) {
     if (line.startsWith("# branch.oid ")) oid = line.slice(13).trim();
     else if (line.startsWith("# branch.head ")) head = line.slice(14).trim();
-    else if (line.startsWith("# branch.upstream ")) upstream = true;
+    else if (line.startsWith("# branch.upstream ")) upstream = line.slice(18).trim();
     else if (line.startsWith("# branch.ab ")) {
       const m = line.match(/\+(\d+) -(\d+)/);
-      if (m) { ahead = Number(m[1]); behind = Number(m[2]); }
+      if (m) { ahead = Number(m[1]); behind = Number(m[2]); tracked = true; }
     } else if (/^[12u?] /.test(line)) changes++;
   }
   const branch = head === "(detached)" ? oid.slice(0, 7) : head;
-  return { branch, ahead, behind, changes, upstream };
+  // An upstream without ahead/behind is one whose remote branch is gone.
+  return { branch, ahead, behind, changes, upstream: tracked ? upstream : null };
 }
 
 export function agentCounts(list) {
@@ -58,4 +60,22 @@ function findNode(node, id) {
 export function isLinkedWorktree(stdout) {
   const [gitDir, commonDir] = stdout.split(/\r?\n/).map((s) => s.trim());
   return Boolean(gitDir && commonDir && gitDir !== commonDir);
+}
+
+// The upstream's remote name: "origin/feat/x" -> "origin".
+export function upstreamRemote(upstream) {
+  return upstream ? upstream.split("/")[0] : null;
+}
+
+// GitHub page of the upstream branch, or null when the remote is not GitHub.
+// `remoteUrl` is `git remote get-url <remote>`; `upstream` is "origin/feat/x".
+// An ssh host alias counts as GitHub when its name contains "github"
+// (e.g. "github-im:Org/repo.git" from ~/.ssh/config).
+export function githubBranchUrl(remoteUrl, upstream) {
+  if (!remoteUrl || !upstream || !upstream.includes("/")) return null;
+  const m = remoteUrl.trim().match(/^(?:https?:\/\/(?:[^@/]+@)?|ssh:\/\/(?:[^@/]+@)?|(?:[^@/:]+@)?)([^/:]+)[:/]([^/]+)\/([^/]+?)(?:\.git)?\/?$/);
+  if (!m || !/github/i.test(m[1])) return null;
+  const branch = upstream.slice(upstream.indexOf("/") + 1);
+  const path = branch.split("/").map(encodeURIComponent).join("/");
+  return `https://github.com/${m[2]}/${m[3]}/tree/${path}`;
 }
