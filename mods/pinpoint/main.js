@@ -28,7 +28,8 @@ export default class Pinpoint extends View {
     // The copy on top must not check again, or it would reopen forever.
     if (!props()?.onTop) cx.spawn(async () => {
       const status = parseStatus((await runSafe(exec, "herdr-app", ["status"])).stdout);
-      if (!needsDialog(status.overlays) || this.busy) return;
+      // Esc may have closed pinpoint while status was running.
+      if (this.closed || !needsDialog(status.overlays) || this.busy) return;
       openOverlay(ON_TOP);
       this.close();
     });
@@ -38,7 +39,10 @@ export default class Pinpoint extends View {
     return Number(settings().zoom) || 1;
   }
 
+  // Once closed, pending work must not copy, notify or reopen anything.
   close() {
+    if (this.closed) return;
+    this.closed = true;
     closeOverlay(props().overlay);
   }
 
@@ -54,12 +58,14 @@ export default class Pinpoint extends View {
       const sep = home.includes("\\") ? "\\" : "/";
       const shot = [home, "data", "pinpoint", shotName(new Date())].join(sep);
       const r = await runSafe(exec, "herdr-app", ["shot", shot]);
+      if (this.closed) return;
       if (r.code !== 0) {
         notify({ title: "pinpoint failed", body: (r.stderr || r.stdout).trim().split(/\r?\n/)[0], level: "error" });
         this.close();
         return;
       }
       const status = parseStatus((await runSafe(exec, "herdr-app", ["status"])).stdout);
+      if (this.closed) return;
       const size = this.size ?? { width: 0, height: 0 };
       cx.write_to_clipboard(locatorText({
         layout: status.layout, x, y, width: size.width, height: size.height,
@@ -85,9 +91,12 @@ export default class Pinpoint extends View {
       .on_size_change((size, cx) => { this.size = size; cx.notify(); })
       // Swallow the press and act on the release: closing on the press would
       // let the release land on whatever is underneath (sidebar rows navigate on it).
-      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+      // A release without a press here (the button was already down when
+      // pinpoint opened) is not a pick.
+      .on_mouse_down("left", (_e, cx) => { this.pressed = true; cx.stop_propagation(); })
       .on_mouse_up("left", (e, cx) => {
         cx.stop_propagation();
+        if (!this.pressed) return;
         this.onPick(e.position.x, e.position.y, cx);
       })
       .when(this.mark, (el) => el.child(
