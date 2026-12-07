@@ -420,11 +420,13 @@
           "resizable": false
         },
         {
-          "id": "work-bottom",
-          "type": "row",
-          "children": [],
+          "id": "status",
+          "type": "block",
+          "content": {
+            "mod": "steward-status"
+          },
           "size": {
-            "px": 8
+            "px": 28
           }
         }
       ],

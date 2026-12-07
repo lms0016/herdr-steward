@@ -15,7 +15,9 @@ Herdr 桌面版個人客製化的**唯一來源**。裝 mod、改 layout、改�
    | 桌面捷徑 `Herdr Admin`（提權） | `~/.config/herdr-admin`，`deploy.ps1` 的預設 |
    | 開始選單 `Herdr` | `~/.config/herdr-app` |
 
-   當前視窗讀哪個看 `$HERDR_APP_HOME`；`herdr-app status`、`shot`、`do` 也依它決定連哪個視窗。
+   `herdr-app status`、`shot`、`do` 依 `$HERDR_APP_HOME` 決定連哪個視窗，沒設就連一般版。
+   Admin 視窗裡開的 shell **不會**自動帶這個變數，操作 Admin 前先
+   `export HERDR_APP_HOME="$HOME/.config/herdr-admin"`（PowerShell 用 `$env:HERDR_APP_HOME`）。
 
 ## 流程
 
