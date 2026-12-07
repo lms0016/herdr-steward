@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { branchName, folderName, issueOfBranch, parseRemote, pwshArgs, firstMessage, parseWorktrees } from "../mods/issue-start/naming.js";
+import { spawnSync } from "node:child_process";
+import { branchName, folderName, issueOfBranch, parseRemote, pwshArgs, ghCommand, firstMessage, parseWorktrees } from "../mods/issue-start/naming.js";
 
 test("branchName maps labels in priority order", () => {
   assert.equal(branchName({ number: 2, title: "Verify scripts/deploy.sh on a real Mac", labels: [{ name: "documentation" }, { name: "blocked" }] }),
@@ -53,4 +54,31 @@ test("parseWorktrees reads porcelain blocks", () => {
     { path: "C:/w/r/fix-issue-3", branch: "fix/issue-3" },
     { path: "C:/w/d", branch: null },
   ]);
+});
+
+test("ghCommand uses pwsh on Windows", () => {
+  assert.deepEqual(ghCommand("windows", "lms0016", ["issue", "list"]), { cmd: "pwsh", args: pwshArgs("lms0016", ["issue", "list"]) });
+});
+
+test("ghCommand passes the account and gh's arguments to sh untouched", () => {
+  const { cmd, args } = ghCommand("macos", "lms0016", ["issue", "list", "--search", "it's $x; rm"]);
+  assert.equal(cmd, "/bin/sh");
+  assert.deepEqual(args.slice(3), ["lms0016", "issue", "list", "--search", "it's $x; rm"]);
+  assert.deepEqual(ghCommand("linux", "a", ["x"]), { cmd, args: [...args.slice(0, 3), "a", "x"] });
+});
+
+// Runs the real sh script against a stand-in gh, so the token handling is checked without GitHub.
+test("ghCommand's sh script sets GH_TOKEN and stops when there is none", { skip: process.platform === "win32" }, () => {
+  const fake = 'gh() { if [ "$1 $2" = "auth token" ]; then [ "$4" = good ] && echo tok; else printf "%s|" "$GH_TOKEN" "$@"; fi; }; ';
+  const run = (account) => {
+    const { args } = ghCommand("macos", account, ["api", "a b", "$HOME"]);
+    // `exec gh` needs a program, so swap it for the function before running the script.
+    return spawnSync("/bin/sh", ["-c", fake + args[1].replace("exec gh", "gh"), ...args.slice(2)], { encoding: "utf8" });
+  };
+  const good = run("good");
+  assert.equal(good.status, 0);
+  assert.equal(good.stdout, "tok|api|a b|$HOME|");
+  const bad = run("bad");
+  assert.notEqual(bad.status, 0);
+  assert.equal(bad.stdout, "");
 });

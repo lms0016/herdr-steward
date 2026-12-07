@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { slugOf, destination, groupChoices, sameDir, mergeRepos, pwshArgs } from "../mods/repo-open/rules.js";
+import { slugOf, destination, groupChoices, sameDir, mergeRepos, pwshArgs, ghCommand } from "../mods/repo-open/rules.js";
 import * as issueStart from "../mods/issue-start/naming.js";
 
 test("slugOf reads GitHub remotes in every form, lower-cased", () => {
@@ -57,4 +57,18 @@ test("mergeRepos keeps one entry per repo across accounts, newest push wins, new
 test("pwshArgs is the same as issue-start's copy", () => {
   const args = ["api", "user/repos?affiliation=owner&per_page=100", "--paginate"];
   assert.deepEqual(pwshArgs("IM-AlanLin", args), issueStart.pwshArgs("IM-AlanLin", args));
+});
+
+test("ghCommand is the same as issue-start's copy", () => {
+  for (const platform of ["windows", "macos", "linux"]) {
+    assert.deepEqual(ghCommand(platform, "IM-AlanLin", ["api", "x"]), issueStart.ghCommand(platform, "IM-AlanLin", ["api", "x"]), platform);
+  }
+});
+
+test("destination uses forward slashes under a macOS root", () => {
+  assert.deepEqual(destination("/Users/a/Projects/", "lms0016", "x"), {
+    path: "/Users/a/Projects/SideProjects/x", url: "git@github.com:lms0016/x.git", needsGroup: false,
+  });
+  assert.equal(destination("/Users/a/Projects", "Intelligent-Memory-Limited", "y", "FAE").path, "/Users/a/Projects/IM/FAE/y");
+  assert.equal(destination("/Users/a/Projects", "IMSDSTC", "z").path, "/Users/a/Projects/SDSTC/z");
 });

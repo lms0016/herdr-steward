@@ -3,9 +3,11 @@
 // No "herdr" imports.
 //
 // io = { exec(cmd, args, {timeout?}), run(name, args), home: string, user: string,
-//        spaces: {id, folder, machine}[] }
+//        platform: "windows" | "macos" | "linux", spaces: {id, folder, machine}[] }
+//
+// Windows does its file work in pwsh; macOS and Linux in sh, with paths passed as "$1".
 
-import { slugOf, destination, groupChoices, sameDir, mergeRepos, pwshArgs, quote } from "./rules.js";
+import { slugOf, destination, groupChoices, sameDir, mergeRepos, ghCommand, quote } from "./rules.js";
 
 const ACCOUNTS = ["lms0016", "IM-AlanLin"];
 const REPOS_API = "user/repos?affiliation=owner,collaborator,organization_member&per_page=100";
@@ -27,12 +29,17 @@ async function sh(io, cmd, args, timeout) {
 const pwsh = (io, script, timeout) =>
   sh(io, "pwsh", ["-NoProfile", "-Command", `[Console]::OutputEncoding = [Text.Encoding]::UTF8; ${script}`], timeout);
 
+const isWindows = (io) => io.platform === "windows";
+const posix = (io, script, args, timeout) => sh(io, "/bin/sh", ["-c", script, "sh", ...args], timeout);
+
 async function isFolder(io, path) {
+  if (!isWindows(io)) return (await posix(io, 'test -d "$1"', [path])).ok;
   const r = await pwsh(io, `Test-Path -LiteralPath ${quote(path)}`);
   return r.ok && r.out.trim() === "True";
 }
 
 export async function findRoot(io) {
+  if (!isWindows(io)) return `${String(io.home).replace(/\/+$/, "")}/Projects`;
   const r = await pwsh(io, "Test-Path -LiteralPath 'D:\\Projects' -PathType Container");
   return r.ok && r.out.trim() === "True" ? "D:\\Projects" : `${io.home}\\Projects`;
 }
@@ -52,7 +59,33 @@ function scanScript(root) {
   ].join("; ");
 }
 
+// The same scan in sh, one line per finding: "C<tab>path<tab>url" for a clone, "G<tab>name"
+// for a group. -prune keeps find out of each .git folder; the last line makes a root without
+// an IM folder still a success.
+const POSIX_SCAN = [
+  'find "$1" -mindepth 2 -maxdepth 4 -name .git -type d -prune -print 2>/dev/null | while IFS= read -r g; do',
+  '  printf \'C\\t%s\\t%s\\n\' "${g%/.git}" "$(git config --file "$g/config" --get remote.origin.url)"',
+  "done",
+  'for d in "$1"/IM/*/; do [ -d "$d" ] || continue; d="${d%/}"; printf \'G\\t%s\\n\' "${d##*/}"; done',
+  "exit 0",
+].join("\n");
+
+function parsePosixScan(out) {
+  const clones = [];
+  const groups = [];
+  for (const line of String(out).split("\n")) {
+    const [kind, a, b] = line.split("\t");
+    if (kind === "C" && a) clones.push({ path: a, url: b ?? "" });
+    else if (kind === "G" && a) groups.push(a);
+  }
+  return { clones, groups };
+}
+
 export async function scan(io, root) {
+  if (!isWindows(io)) {
+    const r = await posix(io, POSIX_SCAN, [root], 120_000);
+    return r.ok ? collect(parsePosixScan(r.out)) : r;
+  }
   const r = await pwsh(io, scanScript(root), 120_000);
   if (!r.ok) return r;
   let data;
@@ -61,6 +94,10 @@ export async function scan(io, root) {
   } catch {
     return fail(`The folder scan printed something that is not JSON: ${r.out.slice(0, 200)}`);
   }
+  return collect(data);
+}
+
+function collect(data) {
   const clones = {};
   for (const c of list(data?.clones)) {
     const slug = slugOf(c?.url);
@@ -72,7 +109,8 @@ export async function scan(io, root) {
 export async function listRepos(io) {
   const jq = ".[] | {full_name, name, pushed_at, owner: {login: .owner.login}}";
   const results = await Promise.all(ACCOUNTS.map(async (account) => {
-    const r = await sh(io, "pwsh", pwshArgs(account, ["api", REPOS_API, "--paginate", "--jq", jq]), 60_000);
+    const gh = ghCommand(io.platform, account, ["api", REPOS_API, "--paginate", "--jq", jq]);
+    const r = await sh(io, gh.cmd, gh.args, 60_000);
     if (!r.ok) return { account, error: `${account}: ${r.error}` };
     try {
       return { account, repos: r.out.split(/\r?\n/).filter((l) => l.trim()).map((l) => JSON.parse(l)) };
@@ -101,6 +139,10 @@ export async function cloneRepo(io, root, repo, group) {
   // git creates the missing parent folders (SDSTC, SideProjects, a new group) itself.
   const c = await sh(io, "git", ["clone", d.url, d.path], 600_000);
   if (!c.ok) return c;
+  if (!isWindows(io)) {
+    openFolder(io, d.path);
+    return { ok: true, path: d.path };
+  }
   // Herdr Admin is elevated, so the clone belongs to Administrators and an ordinary git
   // would call it dubious ownership: give it to the person instead.
   const own = await sh(io, "icacls", [d.path, "/setowner", io.user, "/T", "/C", "/Q"], 120_000);

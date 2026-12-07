@@ -4,10 +4,10 @@
 
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, Scrollbar } from "gpui-base";
-import { exec, run, readTextFile, home, appHome, spaces, focused, theme, props, closeOverlay, checking } from "herdr";
+import { exec, run, readTextFile, home, appHome, spaces, focused, theme, props, closeOverlay, checking, window } from "herdr";
 import { findRepo, listIssues, startIssue } from "./flow.js";
 
-const io = () => ({ exec, run, readTextFile, home: home(), appHome: appHome(), spaces: spaces() });
+const io = () => ({ exec, run, readTextFile, home: home(), appHome: appHome(), platform: window()?.platform, spaces: spaces() });
 
 export default class IssueStart extends View {
   init(_props, cx) {

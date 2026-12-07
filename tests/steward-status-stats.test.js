@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { STATS_SCRIPT, parseStats, statsLabels, loadLevel } from "../mods/steward-status/stats.js";
+import { STATS_SCRIPT, MAC_STATS_SCRIPT, statsCommand, parseStats, statsLabels, loadLevel } from "../mods/steward-status/stats.js";
 
 const SAMPLE = '{"cpu":13,"free_kb":22727968,"total_kb":50175132,"gpu":"9, 3478, 4096"}';
 
@@ -48,4 +48,20 @@ test("STATS_SCRIPT runs and parses on this machine", { skip: process.platform !=
   assert.ok(s, out);
   assert.ok(s.cpu >= 0 && s.cpu <= 100);
   assert.ok(s.ram.total > 0 && s.ram.used > 0 && s.ram.used <= s.ram.total);
+});
+
+test("statsCommand picks pwsh on Windows, sh on macOS, nothing on Linux", () => {
+  assert.equal(statsCommand("windows").cmd, "pwsh");
+  assert.equal(statsCommand("windows").args.at(-1), STATS_SCRIPT);
+  assert.deepEqual(statsCommand("macos").args, ["-c", MAC_STATS_SCRIPT]);
+  assert.equal(statsCommand("linux"), null);
+  assert.equal(statsCommand(undefined), null);
+});
+
+test("the macOS script gives a reading parseStats accepts", { skip: process.platform !== "darwin" }, () => {
+  const s = parseStats(execFileSync("/bin/sh", ["-c", MAC_STATS_SCRIPT], { encoding: "utf8" }));
+  assert.ok(s, "parseStats returned null");
+  assert.ok(s.cpu >= 0 && s.cpu <= 100);
+  assert.ok(s.ram.total > 1 && s.ram.used > 0 && s.ram.used <= s.ram.total);
+  assert.equal(s.gpu, null);
 });

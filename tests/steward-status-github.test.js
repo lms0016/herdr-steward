@@ -20,6 +20,12 @@ test("parseRemote matches issue-start for every remote shape", () => {
   for (const url of REMOTES) assert.deepEqual(status.parseRemote(url), issueStart.parseRemote(url), url);
 });
 
+test("ghCommand matches issue-start", () => {
+  for (const platform of ["windows", "macos", "linux"]) {
+    assert.deepEqual(status.ghCommand(platform, "lms0016", ["repo", "view"]), issueStart.ghCommand(platform, "lms0016", ["repo", "view"]), platform);
+  }
+});
+
 test("pwshArgs matches issue-start", () => {
   const args = ["repo", "view", "o/r", "--json", "issues"];
   assert.deepEqual(status.pwshArgs("lms0016", args), issueStart.pwshArgs("lms0016", args));

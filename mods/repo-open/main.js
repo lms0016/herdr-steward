@@ -4,9 +4,9 @@
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, Scrollbar } from "gpui-base";
-import { exec, run, home, spaces, theme, props, closeOverlay, checking, shared, setShared, pickFolder, notify } from "herdr";
+import { exec, run, home, spaces, theme, props, closeOverlay, checking, shared, setShared, pickFolder, notify, window } from "herdr";
 import { findRoot, scan, listRepos, openFolder, cloneRepo } from "./flow.js";
-import { destination } from "./rules.js";
+import { destination, sepOf } from "./rules.js";
 
 const KEY = "repo-open";
 const cache = () => {
@@ -65,10 +65,12 @@ export default class RepoOpen extends View {
   }
 
   io() {
-    return { exec, run, home: home(), user: this.user ?? "", spaces: spaces() };
+    return { exec, run, home: home(), user: this.user ?? "", platform: window()?.platform, spaces: spaces() };
   }
 
+  // Only Windows needs it: cloneRepo hands the clone to this user with icacls.
   async whoami() {
+    if (window()?.platform !== "windows") return "";
     try {
       const r = await exec("pwsh", ["-NoProfile", "-Command", "[Environment]::UserName"]);
       return r.code === 0 ? r.stdout.trim() : "";
@@ -141,9 +143,10 @@ export default class RepoOpen extends View {
   // Where a cloned repo sits, relative to the projects root.
   where(path) {
     const root = String(this.root ?? "").replace(/[\\/]+$/, "");
+    const s = sepOf(root);
     const p = String(path);
-    const rel = root && p.toLowerCase().startsWith(`${root.toLowerCase()}\\`) ? p.slice(root.length + 1) : p;
-    return rel.split("\\").slice(0, -1).join("\\") || rel;
+    const rel = root && p.toLowerCase().startsWith(`${root.toLowerCase()}${s}`) ? p.slice(root.length + 1) : p;
+    return rel.split(s).slice(0, -1).join(s) || rel;
   }
 
   render() {
@@ -249,7 +252,7 @@ export default class RepoOpen extends View {
         h_flex().gap(6).flex_wrap().items_center()
           .child(div().text_size(12).text_color(t.muted).child("Group"))
           .children(this.groups.map(chip))
-          .when(this.groups.length === 0, (el) => el.child(div().text_size(12).text_color(t.blocked).child(`No groups in ${this.root}\\IM`))),
+          .when(this.groups.length === 0, (el) => el.child(div().text_size(12).text_color(t.blocked).child(`No groups in ${[this.root, "IM"].join(sepOf(this.root ?? ""))}`))),
       ))
       .when(Boolean(picked && dest?.path), (el) => el.child(
         h_flex().gap(8).items_center().p(6).rounded(6).border(1).border_color(t.border)

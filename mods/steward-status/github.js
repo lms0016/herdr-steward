@@ -31,3 +31,13 @@ export function pwshArgs(account, ghArgs) {
     `& gh ${ghArgs.map(quote).join(" ")}; exit $LASTEXITCODE`;
   return ["-NoProfile", "-Command", script];
 }
+
+// sh does the same: the token comes from gh itself, and the account and gh's arguments arrive
+// as "$@", so nothing needs quoting. `&&` stops on a failed lookup, `-n` on an empty token.
+const SH_GH = 'GH_TOKEN=$(gh auth token -u "$1") && [ -n "$GH_TOKEN" ] || exit 1; export GH_TOKEN; shift; exec gh "$@"';
+
+// The program and arguments that run gh as `account`: pwsh on Windows, sh on macOS and Linux.
+export function ghCommand(platform, account, ghArgs) {
+  if (platform === "windows") return { cmd: "pwsh", args: pwshArgs(account, ghArgs) };
+  return { cmd: "/bin/sh", args: ["-c", SH_GH, "sh", account, ...ghArgs] };
+}
