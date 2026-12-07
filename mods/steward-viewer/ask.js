@@ -17,6 +17,14 @@ export function lineSpan(text, start, end) {
   return { from, to };
 }
 
+// The rendered Markdown's selection to ask about, from its on_selection_change report.
+// Clicking Ask clears the selection before the click lands, so a cleared or unmappable
+// report keeps the previous range.
+export function keepRange(prev, selection) {
+  const r = selection?.range;
+  return r && r.start !== r.end ? { start: r.start, end: r.end } : prev;
+}
+
 // "<file>:<from>-<to> " (or "<file>:<line> "), with a space to type the question after.
 export function locationOf(file, text, start, end) {
   const { from, to } = lineSpan(text, start, end);

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { lineSpan, locationOf, samePath, isInside, pickAgent, findAgent } from "../mods/steward-viewer/ask.js";
+import { lineSpan, locationOf, samePath, isInside, pickAgent, findAgent, keepRange } from "../mods/steward-viewer/ask.js";
 
 test("lineSpan counts lines from 1 and ignores a trailing newline", () => {
   const t = "a\nbb\nccc\n";
@@ -116,4 +116,12 @@ test("findAgent on a remote machine only looks at that machine", async () => {
     { address: "vps/t4", space: "vps/s", tab: "vps/b" });
   assert.equal(io.calls.exec[0][2].on, "vps");
   assert.deepEqual(io.calls.hc, [["get", "vps/t4", "--json"]]);
+});
+
+test("keepRange keeps the last selection when a click elsewhere clears it", () => {
+  const prev = { start: 3, end: 9 };
+  assert.deepEqual(keepRange(null, { range: { start: 1, end: 4 }, text: "x" }), { start: 1, end: 4 });
+  assert.deepEqual(keepRange(prev, null), prev);                       // cleared by the Ask click
+  assert.deepEqual(keepRange(prev, { text: "x" }), prev);              // no source range
+  assert.deepEqual(keepRange(prev, { range: { start: 5, end: 5 } }), prev);
 });
