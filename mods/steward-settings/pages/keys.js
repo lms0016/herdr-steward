@@ -58,9 +58,12 @@ export default class KeysPage extends View {
     this.error = error;
     if (!fill || error || this.stale) return;
     const { map: filled, added } = autoFill(map, this.defaults);
-    if (added.length > 0 && await this.write(filled)) {
-      this.notice = `Added ${added.length} missing default key${added.length > 1 ? "s" : ""}: ${added.map((d) => d.keys).join(", ")}`;
-    }
+    if (added.length === 0) return;
+    const failed = await this.write(filled);
+    // Not the person's edit that failed: say what didn't happen and how to retry.
+    this.notice = failed
+      ? `Missing default keys not added (${failed}); keys.json reloaded. Reopen Keys to retry`
+      : `Added ${added.length} missing default key${added.length > 1 ? "s" : ""}: ${added.map((d) => d.keys).join(", ")}`;
   }
 
   // The map edits start from: the file, or Herdr's defaults when there is no file yet.
@@ -71,18 +74,18 @@ export default class KeysPage extends View {
     return map;
   }
 
-  // Writes keys.json only if nobody changed it since it was read. Returns success.
+  // Writes keys.json only if nobody changed it since it was read. On failure reloads the
+  // file and returns the error text, for the caller to word; null on success.
   async write(map) {
     const text = serialize(map, this.newline);
     try {
       await writeTextFile(KEYS_PATH(), text, this.text);
       this.text = text;
       this.map = map;
-      return true;
+      return null;
     } catch (e) {
       await this.load(false);
-      this.notice = `Not saved (${String(e?.message ?? e)}); keys.json reloaded`;
-      return false;
+      return String(e?.message ?? e);
     }
   }
 
@@ -90,7 +93,8 @@ export default class KeysPage extends View {
     this.edit = null;
     this.adding = null;
     cx.spawn(async (cx) => {
-      if (await this.write(map)) this.notice = message;
+      const failed = await this.write(map);
+      this.notice = failed ? `Not saved (${failed}); keys.json reloaded` : message;
       cx.notify();
     });
   }
@@ -196,7 +200,7 @@ export default class KeysPage extends View {
     };
 
     const row = (r) => {
-      const editable = !readOnly && typeof r.action === "string";
+      const editable = !readOnly;
       const editing = this.edit && this.edit.section === r.section && this.edit.key === r.key;
       const line = h_flex().id(`ss-row-${r.section}-${r.key}`).h(30).px(8).gap(10).items_center().rounded(6).hover((s) => s.bg(t.hover))
         .child(div().id(`ss-key-${r.section}-${r.key}`).w(170).flex_none().text_color(t.accent)

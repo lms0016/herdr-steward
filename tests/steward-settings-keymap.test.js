@@ -177,6 +177,17 @@ test("addKey and removeKey edit one section", () => {
   assert.equal(full["mod:files"], undefined);
 });
 
+test("object actions can be rebound and removed intact", () => {
+  const resize = { command: "layout.resize", args: { id: "sidebar", px: 240 } };
+  const map = addKey(full, "global", "ctrl-shift-r", resize);
+  const moved = rebind(map, "global", "ctrl-shift-r", "ctrl-alt-r");
+  assert.deepEqual(moved.global["ctrl-alt-r"], resize);
+  assert.equal(moved.global["ctrl-shift-r"], undefined);
+  assert.equal(classify(moved, D).rows.find((r) => r.key === "ctrl-alt-r").kind, "added");
+  assert.equal(removeKey(moved, "global", "ctrl-alt-r").global["ctrl-alt-r"], undefined);
+  assert.deepEqual(map.global["ctrl-shift-r"], resize);
+});
+
 test("findConflict reports the action already on a key", () => {
   assert.equal(findConflict(full, "global", "ctrl-tab"), "tab.next");
   assert.equal(findConflict(full, "global", "ctrl-tab", "ctrl-tab"), null);
