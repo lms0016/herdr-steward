@@ -38,7 +38,7 @@ bash scripts/deploy.sh
 | `mods/repo-open/` | 按 Spaces 的 `+` 開的選單：列出兩個 GitHub 帳號的 repo，開已 clone 的、clone 沒有的、開任意資料夾（見下方） |
 | `mods/worktree-sweep/` | 找出所有 repo 的 linked worktree（包含已關掉 Space、看不到的），只讓確定安全的一鍵刪掉（見下方） |
 | `mods/steward-files/` | 右側 Files 面板（內建 `files` 0.1.20 複製版）：檔案右鍵可開到中間分頁、複製路徑、在 Finder／檔案總管顯示（見下方） |
-| `mods/steward-viewer/` | 中間分頁的唯讀檔案檢視器，由 steward-files 的「Open in center」開啟 |
+| `mods/steward-viewer/` | 中間分頁的唯讀檔案檢視器，由 steward-files 的「Open in center」開啟；選一段按 Ask 可直接問 agent（見下方） |
 | `tests/` | 不需要 Herdr 就能跑的測試：`node --test tests/*.test.js` |
 
 之前的 `file-viewer`、`diff-viewer` 與 Files、Changes、`main` 的複製版已在 2026-12-07 移除，
@@ -186,6 +186,17 @@ bash scripts/deploy.sh
 （Herdr 重啟後第一次就直接點進檢視分頁的話例外，點一下終端機就好）。
 
 基準 commit 是 `chore(steward-files): clone files 0.1.20 unmodified`，合併官方修正的方式同下方「修改內建 mod 或 layout」。
+
+## steward-viewer 的 Ask
+
+讀檔案時選一段，按標題列的 **Ask**（排版後的 Markdown、Source、程式碼都可以）：
+
+- 跳到**在這個檔案所在資料夾工作的 agent**，把 `<完整路徑>:<起始行>-<結束行>` 貼進它的輸入框，
+  不按 Enter，接著打問題就好。只貼位置不貼原文，agent 會自己去讀那幾行。
+- 找 agent 的方式：只看檔案所屬的 git 根目錄之內，取資料夾最接近檔案的 agent，所以 worktree 裡的檔案
+  會送給在那個 worktree 的 session。同一層有好幾個時，先選有焦點的，再選最近有動靜的。
+- 貼上時會暫時借用剪貼簿，約 1 秒後換回原本的內容。
+- 沒有 agent 在那個資料夾時不跳走，位置留在剪貼簿（不還原），右下角提示 `No agent in this folder · quote copied`。
 
 ## 修改內建 mod 或 layout
 
