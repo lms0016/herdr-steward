@@ -1,7 +1,15 @@
 // A lazy file browser for the focused pane's folder, with bounded read-only previews.
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, Editor, EditorState } from "gpui-base";
-import { spaces, panes, focused, exec, readTextFile, watchFolder, theme, settings, window, props } from "herdr";
+import { spaces, panes, focused, exec, readTextFile, watchFolder, theme, settings, window, props, run, openOverlay, closeOverlay, shared, setShared } from "herdr";
+import { menuItems, revealCommand, viewerTab } from "./file-menu.js";
+import { folderFor } from "./place.js";
+
+// steward: the last folder a terminal gave each space, shared by every copy in this VM.
+const lastFolders = globalThis[Symbol.for("steward-files.lastFolders")] ??= new Map();
+
+// steward: which center tab shows which file, per space (see viewerTab).
+const VIEWERS = "steward-files.viewers";
 
 // The panels share data in one VM, but their host tasks belong to separate copies.
 const scans = globalThis[Symbol.for("herdr.repoStatus.v2")] ??= new Map();
@@ -51,7 +59,8 @@ function location() {
   const space = spaces().find(s => s.active), f = focused();
   const pane = f?.pane ? panes().find(p => p.pane === f.pane) : null;
   const on = f?.pane === null ? (f.terminal?.includes("/") ? f.terminal.split("/")[0] : null) : space?.machine ?? null;
-  return { cwd: pane?.cwd || f?.cwd || space?.folder, on, space: space?.id };
+  // steward: a pane without a folder (a viewer tab) keeps the space's last folder.
+  return { cwd: folderFor({ space: space?.id, paneCwd: pane?.cwd, focusedCwd: f?.cwd, spaceFolder: space?.folder }, lastFolders), on, space: space?.id };
 }
 const key = () => JSON.stringify(location());
 const under = (root, path) => `${root.endsWith("/") ? root : root + "/"}${path}`;
@@ -85,6 +94,9 @@ async function directory(path, on) {
 
 export default class Files extends View {
   init(_props, cx) {
+    // steward: the same mod draws the right-click menu when opened as a popup with props.menu.
+    this.menu = props()?.menu ?? null;
+    if (this.menu) { this.menuError = ""; return; }
     this.saved = new Map();
     this.entries = new Map(); this.folders = new Set(); this.pending = new Set(); this.marks = {};
     this.refresh(cx);
@@ -257,6 +269,8 @@ export default class Files extends View {
       const path = prefix ? `${prefix}/${entry.name}` : entry.name, open = this.folders.has(path), mark = this.marks[under(this.root, path)];
       out.push(h_flex().id(`file-${path}`).h(28).flex_none().pl(8 + depth * 18).pr(8).gap(7).items_center().rounded(7).cursor_pointer().hover(s => s.bg(t.hover))
         .on_click((_e, cx) => entry.dir ? this.toggle(path, cx) : this.show(path, cx))
+        // steward: files get a right-click menu; folders keep only the left click.
+        .when(!entry.dir, el => el.on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); this.openMenu(path, entry.name); }))
         .child(entry.dir ? svg(`mods/steward-files/chevron-${open ? "down" : "right"}.svg`).size(12).flex_none().text_color(t.dim) : div().w(12).flex_none())
         .child(svg(`mods/steward-files/${entry.dir ? "folder" : "file"}.svg`).size(14).flex_none().text_color(t.muted))
         .child(div().flex_1().min_w(0).truncate().child(entry.name))
@@ -266,7 +280,51 @@ export default class Files extends View {
     return out;
   }
 
+  // steward: the right-click menu, as a popup at the pointer.
+  openMenu(path, name) {
+    if (!this.root) return;
+    const items = menuItems(window()?.platform, this.on ?? null);
+    openOverlay({ mod: "steward-files", kind: "popup", width: 220, height: 30 + items.length * 30,
+      props: { menu: { file: under(this.root, path), name, on: this.on ?? null, space: location().space } } });
+  }
+
+  // Click handlers fail silently in Herdr: every action reports its own error in the menu.
+  pick(id, cx) {
+    const { file, name, on, space } = this.menu;
+    const done = () => closeOverlay(props()?.overlay);
+    try {
+      if (id === "copy") { cx.write_to_clipboard(file); done(); return; }
+      if (id === "open") {
+        const tabs = spaces().find(s => s.id === space)?.tabs ?? [];
+        const r = viewerTab(tabs, shared(VIEWERS) ?? {}, space, JSON.stringify([on, file]), name);
+        setShared(VIEWERS, r.known);
+        if (r.select) run("tab.select", { id: r.select });
+        else run("tab.new", { space, name: r.create, mod: "file-viewer", props: { file, on } });
+        done();
+        return;
+      }
+      if (id === "reveal") {
+        const { cmd, args } = revealCommand(window()?.platform, file);
+        // explorer.exe exits 1 even when it worked, so only a failure to start is an error.
+        cx.spawn(async cx => {
+          try { await exec(cmd, args); done(); }
+          catch (e) { this.menuError = String(e?.message ?? e); cx.notify(); }
+        });
+      }
+    } catch (e) { this.menuError = String(e?.message ?? e); cx.notify(); }
+  }
+
+  renderMenu() {
+    const t = theme();
+    return v_flex().id("files-menu").size_full().p(6).gap(2).bg(t.popover).text_size(13).text_color(t.foreground)
+      .children(menuItems(window()?.platform, this.menu.on).map(item =>
+        div().id(`files-menu-${item.id}`).h(28).flex_none().px(10).flex().items_center().rounded(6).cursor_pointer()
+          .hover(s => s.bg(t.hover)).on_click((_e, cx) => this.pick(item.id, cx)).child(item.label)))
+      .when(Boolean(this.menuError), el => el.child(div().px(10).text_size(11).text_color(t.blocked).selectable().child(this.menuError)));
+  }
+
   render(cx) {
+    if (this.menu) return this.renderMenu();
     if (key() !== this.context?.key) this.refresh(cx);
     else this.refreshIfDue(cx);
     const t = theme();

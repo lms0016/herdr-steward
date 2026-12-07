@@ -37,6 +37,7 @@ bash scripts/deploy.sh
 | `mods/steward-side/` | 側邊欄：內建 `sheet-side` 0.1.20 的複製版，只改了本機的 `+` 改開 `repo-open`（見下方） |
 | `mods/repo-open/` | 按 Spaces 的 `+` 開的選單：列出兩個 GitHub 帳號的 repo，開已 clone 的、clone 沒有的、開任意資料夾（見下方） |
 | `mods/worktree-sweep/` | 找出所有 repo 的 linked worktree（包含已關掉 Space、看不到的），只讓確定安全的一鍵刪掉（見下方） |
+| `mods/steward-files/` | 右側 Files 面板（內建 `files` 0.1.20 複製版）：檔案右鍵可開到中間分頁、複製路徑、在 Finder／檔案總管顯示（見下方） |
 | `tests/` | 不需要 Herdr 就能跑的測試：`node --test tests/*.test.js` |
 
 之前的 `file-viewer`、`diff-viewer` 與 Files、Changes、`main` 的複製版已在 2026-12-07 移除，
@@ -170,6 +171,20 @@ bash scripts/deploy.sh
 
 - 只做這台電腦，遠端機器的 worktree 不列。
 - macOS 驗過；Windows 未驗。
+
+## steward-files
+
+右側 Files 面板，是內建 `files` 0.1.20 的複製版，`steward-main` 的 Files 區塊用它。在**檔案**上按右鍵：
+
+- **Open in center**：用內建的 `file-viewer` 在目前的 Space 開一個分頁（Markdown 會排版，右上角可切 Source）。
+  同一個檔案已經開著就切過去，不重開；不同資料夾的同名檔案會開成 `README.md (2)`。
+- **Copy path**：完整路徑進剪貼簿。
+- **Reveal in Finder**／**Reveal in File Explorer**：在檔案管理員裡選取它。檔案在遠端機器時沒有這一項。
+
+焦點在檢視分頁時，面板維持這個 Space 上一次終端機的目錄，不會跳回 Space 的起始資料夾
+（Herdr 重啟後第一次就直接點進檢視分頁的話例外，點一下終端機就好）。
+
+基準 commit 是 `chore(steward-files): clone files 0.1.20 unmodified`，合併官方修正的方式同下方「修改內建 mod 或 layout」。
 
 ## 修改內建 mod 或 layout
 
