@@ -1,9 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import {
   normalizeChord, chordFromEvent, isTerminalKey, parseKeysFile, classify, autoFill,
   findConflict, rebind, addKey, removeKey, restore, serialize, actionLabel,
-  sectionChoices, filterChoices, choiceValue,
+  sectionChoices, filterChoices, choiceValue, defaultsFile, snapshotProblem,
 } from "../mods/steward-settings/keymap.js";
 
 const D = [
@@ -251,4 +252,34 @@ test("choiceValue leaves room for a required argument", () => {
   assert.equal(choiceValue({ name: "mod.open", args: [{ name: "name", required: true }] }), "mod.open:");
   assert.equal(choiceValue({ name: "pane.split", args: [{ name: "dir", required: false }] }), "pane.split");
   assert.equal(choiceValue({ name: "global" }), "global");
+});
+
+test("each platform has its own snapshot file", () => {
+  assert.equal(defaultsFile("windows"), "default-keys.windows.json");
+  assert.equal(defaultsFile("macos"), "default-keys.macos.json");
+});
+
+test("snapshotProblem trusts only this platform's snapshot for this Herdr", () => {
+  const mac = { herdr: "0.1.20", platform: "macos", keys: [] };
+  assert.equal(snapshotProblem(mac, "0.1.20", "macos"), null);
+  assert.match(snapshotProblem(mac, "0.1.21", "macos"), /from 0\.1\.20, Herdr is 0\.1\.21: run scripts\/dump-default-keys\.sh/);
+  assert.match(snapshotProblem(null, "0.1.20", "macos"), /No default key list for macos: run scripts\/dump-default-keys\.sh/);
+  assert.match(snapshotProblem(null, "0.1.20", "windows"), /dump-default-keys\.ps1/);
+  // A snapshot without a platform (the old single file) is never trusted.
+  assert.match(snapshotProblem({ herdr: "0.1.20", keys: [] }, "0.1.20", "macos"), /is for undefined, this is macos/);
+  assert.match(snapshotProblem(mac, "0.1.20", "linux"), /No default key list for linux/);
+  assert.match(snapshotProblem(mac, "0.1.20", undefined), /No default key list/);
+});
+
+// The bug in #24: the Windows list on macOS would have added its ctrl-/alt- keys to keys.json.
+test("the committed snapshots are trusted on their own platform only", () => {
+  const read = (p) => JSON.parse(readFileSync(new URL(`../mods/steward-settings/${defaultsFile(p)}`, import.meta.url), "utf8"));
+  for (const p of ["windows", "macos"]) {
+    const s = read(p);
+    assert.equal(s.platform, p);
+    assert.equal(snapshotProblem(s, s.herdr, p), null, p);
+    assert.notEqual(snapshotProblem(s, s.herdr, p === "windows" ? "macos" : "windows"), null, p);
+  }
+  assert.ok(read("macos").keys.some((k) => k.keys.startsWith("cmd-")));
+  assert.ok(!read("windows").keys.some((k) => k.keys.startsWith("cmd-")));
 });

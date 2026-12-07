@@ -1,0 +1,351 @@
+{
+  "herdr": "0.1.20",
+  "platform": "macos",
+  "keys": [
+    {
+      "section": "global",
+      "keys": "cmd-+",
+      "action": "app.zoom_in"
+    },
+    {
+      "section": "global",
+      "keys": "cmd-,",
+      "action": "app.settings"
+    },
+    {
+      "section": "global",
+      "keys": "cmd--",
+      "action": "app.zoom_out"
+    },
+    {
+      "section": "global",
+      "keys": "cmd-/",
+      "action": "app.help"
+    },
+    {
+      "section": "global",
+      "keys": "cmd-0",
+      "action": "app.zoom_reset"
+    },
+    {
+      "section": "global",
+      "keys": "cmd-1",
+      "action": "tab.select:1"
+    },
+    {
+      "section": "global",
+      "keys": "cmd-2",
+      "action": "tab.select:2"
+    },
+    {
+      "section": "global",
+      "keys": "cmd-3",
+      "action": "tab.select:3"
+    },
+    {
+      "section": "global",
+      "keys": "cmd-4",
+      "action": "tab.select:4"
+    },
+    {
+      "section": "global",
+      "keys": "cmd-5",
+      "action": "tab.select:5"
+    },
+    {
+      "section": "global",
+      "keys": "cmd-6",
+      "action": "tab.select:6"
+    },
+    {
+      "section": "global",
+      "keys": "cmd-7",
+      "action": "tab.select:7"
+    },
+    {
+      "section": "global",
+      "keys": "cmd-8",
+      "action": "tab.select:8"
+    },
+    {
+      "section": "global",
+      "keys": "cmd-9",
+      "action": "tab.select:9"
+    },
+    {
+      "section": "global",
+      "keys": "cmd-=",
+      "action": "app.zoom_in"
+    },
+    {
+      "section": "global",
+      "keys": "cmd-[",
+      "action": "agent.prev"
+    },
+    {
+      "section": "global",
+      "keys": "cmd-]",
+      "action": "agent.next"
+    },
+    {
+      "section": "global",
+      "keys": "cmd-alt-[",
+      "action": "space.prev"
+    },
+    {
+      "section": "global",
+      "keys": "cmd-alt-]",
+      "action": "space.next"
+    },
+    {
+      "section": "global",
+      "keys": "cmd-alt-down",
+      "action": "pane.go:down"
+    },
+    {
+      "section": "global",
+      "keys": "cmd-alt-h",
+      "action": "app.hide_others"
+    },
+    {
+      "section": "global",
+      "keys": "cmd-alt-left",
+      "action": "pane.go:left"
+    },
+    {
+      "section": "global",
+      "keys": "cmd-alt-right",
+      "action": "pane.go:right"
+    },
+    {
+      "section": "global",
+      "keys": "cmd-alt-shift-down",
+      "action": "pane.swap:down"
+    },
+    {
+      "section": "global",
+      "keys": "cmd-alt-shift-left",
+      "action": "pane.swap:left"
+    },
+    {
+      "section": "global",
+      "keys": "cmd-alt-shift-right",
+      "action": "pane.swap:right"
+    },
+    {
+      "section": "global",
+      "keys": "cmd-alt-shift-up",
+      "action": "pane.swap:up"
+    },
+    {
+      "section": "global",
+      "keys": "cmd-alt-up",
+      "action": "pane.go:up"
+    },
+    {
+      "section": "global",
+      "keys": "cmd-b",
+      "action": "layout.toggle:sidebar"
+    },
+    {
+      "section": "global",
+      "keys": "cmd-d",
+      "action": "pane.split:right"
+    },
+    {
+      "section": "global",
+      "keys": "cmd-h",
+      "action": "app.hide"
+    },
+    {
+      "section": "global",
+      "keys": "cmd-m",
+      "action": "window.minimize"
+    },
+    {
+      "section": "global",
+      "keys": "cmd-n",
+      "action": "space.new"
+    },
+    {
+      "section": "global",
+      "keys": "cmd-p",
+      "action": "mod.open:picker"
+    },
+    {
+      "section": "global",
+      "keys": "cmd-q",
+      "action": "app.quit"
+    },
+    {
+      "section": "global",
+      "keys": "cmd-shift-/",
+      "action": "app.help"
+    },
+    {
+      "section": "global",
+      "keys": "cmd-shift-[",
+      "action": "tab.prev"
+    },
+    {
+      "section": "global",
+      "keys": "cmd-shift-]",
+      "action": "tab.next"
+    },
+    {
+      "section": "global",
+      "keys": "cmd-shift-d",
+      "action": "pane.split:down"
+    },
+    {
+      "section": "global",
+      "keys": "cmd-shift-enter",
+      "action": "pane.zoom"
+    },
+    {
+      "section": "global",
+      "keys": "cmd-shift-l",
+      "action": "layout.switch"
+    },
+    {
+      "section": "global",
+      "keys": "cmd-shift-p",
+      "action": "app.palette"
+    },
+    {
+      "section": "global",
+      "keys": "cmd-shift-w",
+      "action": "pane.close"
+    },
+    {
+      "section": "global",
+      "keys": "cmd-t",
+      "action": "tab.new"
+    },
+    {
+      "section": "global",
+      "keys": "cmd-w",
+      "action": "tab.close"
+    },
+    {
+      "section": "global",
+      "keys": "ctrl-1",
+      "action": "space.select:1"
+    },
+    {
+      "section": "global",
+      "keys": "ctrl-2",
+      "action": "space.select:2"
+    },
+    {
+      "section": "global",
+      "keys": "ctrl-3",
+      "action": "space.select:3"
+    },
+    {
+      "section": "global",
+      "keys": "ctrl-4",
+      "action": "space.select:4"
+    },
+    {
+      "section": "global",
+      "keys": "ctrl-5",
+      "action": "space.select:5"
+    },
+    {
+      "section": "global",
+      "keys": "ctrl-6",
+      "action": "space.select:6"
+    },
+    {
+      "section": "global",
+      "keys": "ctrl-7",
+      "action": "space.select:7"
+    },
+    {
+      "section": "global",
+      "keys": "ctrl-8",
+      "action": "space.select:8"
+    },
+    {
+      "section": "global",
+      "keys": "ctrl-9",
+      "action": "space.select:9"
+    },
+    {
+      "section": "global",
+      "keys": "ctrl-shift-tab",
+      "action": "tab.prev"
+    },
+    {
+      "section": "global",
+      "keys": "ctrl-tab",
+      "action": "tab.next"
+    },
+    {
+      "section": "global",
+      "keys": "f2",
+      "action": "tab.rename"
+    },
+    {
+      "section": "global",
+      "keys": "shift-f2",
+      "action": "space.rename"
+    },
+    {
+      "section": "terminal",
+      "keys": "alt-backspace",
+      "action": "send:\u0017"
+    },
+    {
+      "section": "terminal",
+      "keys": "alt-left",
+      "action": "send:\u001bb"
+    },
+    {
+      "section": "terminal",
+      "keys": "alt-right",
+      "action": "send:\u001bf"
+    },
+    {
+      "section": "terminal",
+      "keys": "cmd-a",
+      "action": "terminal.select_all"
+    },
+    {
+      "section": "terminal",
+      "keys": "cmd-backspace",
+      "action": "send:\u0015"
+    },
+    {
+      "section": "terminal",
+      "keys": "cmd-c",
+      "action": "terminal.copy"
+    },
+    {
+      "section": "terminal",
+      "keys": "cmd-f",
+      "action": "terminal.search"
+    },
+    {
+      "section": "terminal",
+      "keys": "cmd-left",
+      "action": "send:\u0001"
+    },
+    {
+      "section": "terminal",
+      "keys": "cmd-right",
+      "action": "send:\u0005"
+    },
+    {
+      "section": "terminal",
+      "keys": "cmd-v",
+      "action": "terminal.paste"
+    },
+    {
+      "section": "terminal",
+      "keys": "ctrl-v",
+      "action": "terminal.paste_image"
+    }
+  ]
+}

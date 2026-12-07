@@ -108,6 +108,22 @@ export function classify(map, defaults) {
   return { rows, missing: unpaired };
 }
 
+// Herdr's defaults differ per platform (cmd- on macOS, ctrl-/alt- on Windows), so each
+// platform has its own snapshot, written by its own dump script.
+const DUMP = { windows: "scripts/dump-default-keys.ps1", macos: "scripts/dump-default-keys.sh" };
+export const defaultsFile = (platform) => `default-keys.${platform}.json`;
+
+// Why the snapshot can't be trusted for this Herdr, or null when it can. Without a trusted
+// snapshot the page still shows keys.json but adds nothing to it.
+export function snapshotProblem(snapshot, running, platform) {
+  const dump = DUMP[platform];
+  if (!dump) return `No default key list for ${platform ?? "this platform"}`;
+  if (!snapshot) return `No default key list for ${platform}: run ${dump}`;
+  if (snapshot.platform !== platform) return `Default list is for ${snapshot.platform}, this is ${platform}: run ${dump}`;
+  if (snapshot.herdr !== running) return `Default list is from ${snapshot.herdr}, Herdr is ${running}: run ${dump}`;
+  return null;
+}
+
 // Adds the missing, unpaired defaults. A missing keys.json stays missing.
 export function autoFill(map, defaults) {
   if (map == null) return { map: null, added: [] };

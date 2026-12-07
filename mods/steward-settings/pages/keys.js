@@ -1,21 +1,25 @@
 // Keys page: every binding in keys.json, marked default / added / changed against
 // Herdr's defaults (default-keys.json), with search, rebinding, restore, remove and add.
 // Missing defaults are written back when the page opens, unless the snapshot is from
-// another Herdr version. Keys are recorded by pressing them; keys Herdr already binds run
+// another Herdr version or another platform (default-keys.<platform>.json). Keys are recorded by pressing them; keys Herdr already binds run
 // instead of reaching a mod, so those can't be chosen here (the person's call: no typing).
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, Popup } from "gpui-base";
-import { appHome, checking, commands, layouts, readTextFile, theme, updates, writeTextFile } from "herdr";
+import { appHome, checking, commands, layouts, readTextFile, theme, updates, window, writeTextFile } from "herdr";
 import {
   chordFromEvent, isTerminalKey, parseKeysFile, classify, autoFill,
   findConflict, rebind, addKey, removeKey, restore, serialize, actionLabel,
-  sectionChoices, filterChoices, choiceValue,
+  sectionChoices, filterChoices, choiceValue, defaultsFile, snapshotProblem,
 } from "../keymap.js";
 import { DESCRIPTIONS } from "../descriptions.js";
 
-const join = (...parts) => [appHome().replace(/[\\/]+$/, ""), ...parts].join("\\");
+// The home's own separator: a Windows home has backslashes, a macOS one has none.
+const join = (...parts) => {
+  const home = appHome().replace(/[\\/]+$/, "");
+  return [home, ...parts].join(home.includes("\\") ? "\\" : "/");
+};
 const KEYS_PATH = () => join("keys.json");
-const DEFAULTS_PATH = () => join("mods", "steward-settings", "default-keys.json");
+const DEFAULTS_PATH = (platform) => join("mods", "steward-settings", defaultsFile(platform));
 const ORDER = (s) => (s === "global" ? 0 : s === "terminal" ? 1 : s.startsWith("layout:") ? 2 : 3);
 const describe = (action) => (typeof action === "string" && DESCRIPTIONS[action]) || actionLabel(action);
 
@@ -27,7 +31,7 @@ export default class KeysPage extends View {
     this.defaults = [];
     this.error = null;        // keys.json can't be read as JSON: page is read-only
     this.notice = null;       // one line at the top: what happened last
-    this.stale = null;        // "x.y.z" when the snapshot is from another Herdr version
+    this.stale = null;        // why the snapshot is not trusted (version, platform, missing)
     this.edit = null;         // { section, key, chord, confirm } while rebinding
     this.adding = null;       // { chord, confirm, list, hi, picked } while the add row is open
 
@@ -51,11 +55,12 @@ export default class KeysPage extends View {
   }
 
   async load(fill) {
-    const [text, defaultsText] = await Promise.all([readTextFile(KEYS_PATH()), readTextFile(DEFAULTS_PATH())]);
-    const snapshot = defaultsText ? JSON.parse(defaultsText) : { herdr: null, keys: [] };
-    this.defaults = snapshot.keys;
-    const running = updates()?.app?.version;
-    this.stale = snapshot.herdr !== running ? `Default list is from ${snapshot.herdr}, Herdr is ${running}: run scripts/dump-default-keys.ps1` : null;
+    const platform = window()?.platform;
+    const [text, defaultsText] = await Promise.all([readTextFile(KEYS_PATH()), readTextFile(DEFAULTS_PATH(platform))]);
+    const snapshot = defaultsText ? JSON.parse(defaultsText) : null;
+    this.stale = snapshotProblem(snapshot, updates()?.app?.version, platform);
+    // Another platform's defaults would mark every key wrongly: compare against nothing instead.
+    this.defaults = snapshot?.platform === platform ? snapshot.keys : [];
     const { map, error } = parseKeysFile(text);
     this.text = text;
     this.newline = text == null || text.endsWith("\n");
