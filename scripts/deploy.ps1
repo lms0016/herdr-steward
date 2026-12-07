@@ -1,7 +1,7 @@
-# Windows Herdr Setup Script
-# Deploys the "Herdr Admin" launcher and the custom mods and layout from dotfiles.
+# Windows Herdr deploy script
+# Deploys the "Herdr Admin" launcher and the custom mods and layouts in this repo.
 #
-# Only files listed under config\herdr are written. Shipped mods, settings.json
+# Only files under mods\ and layouts\ in this repo are written. Shipped mods, settings.json
 # and keys.json belong to the app and to the person, and are left alone.
 
 param(
@@ -12,12 +12,11 @@ param(
 $ErrorActionPreference = "Stop"
 
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
-$DotfilesDir = Split-Path -Parent (Split-Path -Parent $ScriptDir)
-$SourceDir = Join-Path $DotfilesDir "config\herdr"
+$SourceDir = Split-Path -Parent $ScriptDir
 
 $HerdrExe = Join-Path $env:LOCALAPPDATA "Programs\herdr-app\herdr-app.exe"
 $AdminDir = Join-Path $env:LOCALAPPDATA "Programs\herdr-admin"
-$BackupDir = Join-Path $HOME ".dotfiles_backup\herdr"
+$BackupDir = Join-Path $HOME ".herdr-steward-backup"
 
 function Write-Info    { param($msg) Write-Host "  -> $msg" -ForegroundColor Cyan }
 function Write-Success { param($msg) Write-Host "  [OK] $msg" -ForegroundColor Green }

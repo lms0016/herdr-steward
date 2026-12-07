@@ -1,26 +1,26 @@
 #!/usr/bin/env bash
-# macOS Herdr setup script
-# Deploys the custom mods and layout from dotfiles.
+# macOS Herdr deploy script
+# Deploys the custom mods and layouts in this repo.
 #
-# Only files listed under config/herdr/{mods,layouts} are written. Shipped mods,
+# Only files under mods/ and layouts/ in this repo are written. Shipped mods,
 # settings.json and keys.json belong to the app and to the person, and are left alone.
 # The Herdr Admin launcher is Windows-only: it exists to run elevated.
 
 set -e
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-# Always this checkout: an inherited DOTFILES_DIR may point at another clone or none.
-DOTFILES_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)"
 
-source "$DOTFILES_DIR/lib/utils.sh"
+info()    { printf '\033[0;34m[INFO]\033[0m %s\n' "$1"; }
+success() { printf '\033[0;32m[OK]\033[0m %s\n' "$1"; }
+warning() { printf '\033[1;33m[WARN]\033[0m %s\n' "$1"; }
 
 # ============================================================================
 # Configuration
 # ============================================================================
-SOURCE_DIR="$DOTFILES_DIR/config/herdr"
+SOURCE_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 # Herdr itself reads HERDR_APP_HOME, so this follows the same override.
 APP_HOME="${HERDR_APP_HOME:-$HOME/.config/herdr-app}"
-BACKUP_DIR="$HOME/.dotfiles_backup/herdr"
+BACKUP_DIR="$HOME/.herdr-steward-backup"
 
 # ============================================================================
 # Functions
