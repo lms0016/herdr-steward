@@ -1,14 +1,15 @@
 // Keys page: every binding in keys.json, marked default / added / changed against
 // Herdr's defaults (default-keys.json), with search, rebinding, restore, remove and add.
 // Missing defaults are written back when the page opens, unless the snapshot is from
-// another Herdr version. Keys Herdr already binds never reach a mod, so a new key can
-// always be typed as well as pressed.
+// another Herdr version. Keys are recorded by pressing them; keys Herdr already binds run
+// instead of reaching a mod, so those can't be chosen here (the person's call: no typing).
 import { View, div } from "gpui-kit";
-import { v_flex, h_flex, InputState, Input } from "gpui-base";
-import { appHome, checking, commands, readTextFile, theme, updates, writeTextFile } from "herdr";
+import { v_flex, h_flex, InputState, Input, Popup } from "gpui-base";
+import { appHome, checking, commands, layouts, readTextFile, theme, updates, writeTextFile } from "herdr";
 import {
-  normalizeChord, chordFromEvent, isTerminalKey, parseKeysFile, classify, autoFill,
+  chordFromEvent, isTerminalKey, parseKeysFile, classify, autoFill,
   findConflict, rebind, addKey, removeKey, restore, serialize, actionLabel,
+  sectionChoices, filterChoices, choiceValue,
 } from "../keymap.js";
 import { DESCRIPTIONS } from "../descriptions.js";
 
@@ -28,18 +29,22 @@ export default class KeysPage extends View {
     this.notice = null;       // one line at the top: what happened last
     this.stale = null;        // "x.y.z" when the snapshot is from another Herdr version
     this.edit = null;         // { section, key, chord, confirm } while rebinding
-    this.adding = null;       // { confirm } while the add row is open
+    this.adding = null;       // { chord, confirm, list, hi, picked } while the add row is open
 
     this.search = InputState.new({ placeholder: "Search keys or actions" });
     this.search.on("change", (_e, cx) => cx.notify());
-    this.keyInput = InputState.new({ placeholder: "or type it, e.g. ctrl-shift-t" });
-    this.keyInput.on("change", (_e, cx) => this.typed(this.keyInput.value(), cx));
-    this.keyInput.on("submit", (_e, cx) => this.guard(() => this.applyEdit(cx), cx));
     this.addSection = InputState.new({ value: "global" });
-    this.addKeyInput = InputState.new({ placeholder: "key, e.g. ctrl-alt-p" });
-    this.addAction = InputState.new({ placeholder: "action, e.g. mod.open:pinpoint" });
-    for (const s of [this.addSection, this.addKeyInput, this.addAction]) s.on("change", (_e, cx) => { if (this.adding) this.adding.confirm = false; cx.notify(); });
+    this.addAction = InputState.new({ placeholder: "action: type to search" });
+    for (const s of [this.addSection, this.addAction]) s.on("change", (_e, cx) => { if (this.adding) this.adding.confirm = false; cx.notify(); });
+    // Section and action are dropdowns: focusing or typing opens the list, Enter picks.
+    for (const [which, s] of [["section", this.addSection], ["action", this.addAction]]) {
+      s.on("focus", (_e, cx) => { this.openList(which); cx.notify(); });
+      // A pick sets the box, which fires "change": that one must not reopen the list.
+      s.on("change", (_e, cx) => { if (this.adding && s.value() !== this.adding.picked) { this.openList(which); cx.notify(); } });
+      s.on("submit", (_e, cx) => this.guard(() => this.submitList(which, cx), cx));
+    }
     this.recordHandle = cx.focus_handle();
+    this.addRecordHandle = cx.focus_handle();
 
     if (checking()) return;
     cx.spawn(async (cx) => { await this.load(true); cx.notify(); });
@@ -58,9 +63,12 @@ export default class KeysPage extends View {
     this.error = error;
     if (!fill || error || this.stale) return;
     const { map: filled, added } = autoFill(map, this.defaults);
-    if (added.length > 0 && await this.write(filled)) {
-      this.notice = `Added ${added.length} missing default key${added.length > 1 ? "s" : ""}: ${added.map((d) => d.keys).join(", ")}`;
-    }
+    if (added.length === 0) return;
+    const failed = await this.write(filled);
+    // Not the person's edit that failed: say what didn't happen and how to retry.
+    this.notice = failed
+      ? `Missing default keys not added (${failed}); keys.json reloaded. Reopen Keys to retry`
+      : `Added ${added.length} missing default key${added.length > 1 ? "s" : ""}: ${added.map((d) => d.keys).join(", ")}`;
   }
 
   // The map edits start from: the file, or Herdr's defaults when there is no file yet.
@@ -71,18 +79,18 @@ export default class KeysPage extends View {
     return map;
   }
 
-  // Writes keys.json only if nobody changed it since it was read. Returns success.
+  // Writes keys.json only if nobody changed it since it was read. On failure reloads the
+  // file and returns the error text, for the caller to word; null on success.
   async write(map) {
     const text = serialize(map, this.newline);
     try {
       await writeTextFile(KEYS_PATH(), text, this.text);
       this.text = text;
       this.map = map;
-      return true;
+      return null;
     } catch (e) {
       await this.load(false);
-      this.notice = `Not saved (${String(e?.message ?? e)}); keys.json reloaded`;
-      return false;
+      return String(e?.message ?? e);
     }
   }
 
@@ -90,7 +98,8 @@ export default class KeysPage extends View {
     this.edit = null;
     this.adding = null;
     cx.spawn(async (cx) => {
-      if (await this.write(map)) this.notice = message;
+      const failed = await this.write(map);
+      this.notice = failed ? `Not saved (${failed}); keys.json reloaded` : message;
       cx.notify();
     });
   }
@@ -107,38 +116,63 @@ export default class KeysPage extends View {
 
   startEdit(row, cx) {
     this.edit = { section: row.section, key: row.key, chord: null, confirm: false };
-    this.keyInput.set_value("");
     this.recordHandle.focus();
-    cx.notify();
-  }
-
-  typed(text, cx) {
-    if (!this.edit) return;
-    this.edit.chord = text.trim() ? normalizeChord(text) ?? `!${text.trim()}` : null;
-    this.edit.confirm = false;
     cx.notify();
   }
 
   applyEdit(cx) {
     const e = this.edit;
     if (!e) return;
-    // Read the typed box now rather than trusting its "change" events to have arrived.
-    const typed = this.keyInput.value().trim();
-    if (typed) e.chord = normalizeChord(typed) ?? `!${typed}`;
-    if (!e.chord) { e.hint = "Press a key in the left box, or type one in the right box"; cx.notify(); return; }
-    if (e.chord.startsWith("!")) { cx.notify(); return; }
+    if (!e.chord) { e.hint = "Press the new key in the box first"; cx.notify(); return; }
     if (e.chord === e.key) { this.edit = null; cx.notify(); return; }
     if (findConflict(this.base(), e.section, e.chord, e.key) && !e.confirm) { e.confirm = true; cx.notify(); return; }
     this.save(rebind(this.base(), e.section, e.key, e.chord), `${e.key} is now ${e.chord}`, cx);
   }
 
+  openList(which) {
+    if (!this.adding) return;
+    if (this.adding.list !== which) this.adding.hi = 0;
+    this.adding.list = which;
+  }
+
+  listState(which) {
+    return which === "section" ? this.addSection : this.addAction;
+  }
+
+  // Everything the list for `which` offers, before filtering by the box's text.
+  listChoices(which) {
+    if (which === "section") return sectionChoices(this.map, this.defaults, layouts() ?? []).map((name) => ({ name }));
+    return (commands() ?? []).map((c) => ({ name: c.name, args: c.args, about: c.about }));
+  }
+
+  listItems(which) {
+    return filterChoices(this.listChoices(which), this.listState(which).value());
+  }
+
+  pick(which, choice, cx) {
+    const state = this.listState(which);
+    const value = choiceValue(choice);
+    this.adding.picked = value;
+    this.adding.list = null;
+    state.set_value(value);
+    if (value.endsWith(":")) state.focus(); // the argument is typed next
+    cx.notify();
+  }
+
+  // Enter in a dropdown's box: pick the highlighted choice, or add once the list is shut.
+  submitList(which, cx) {
+    const items = this.adding?.list === which ? this.listItems(which) : [];
+    if (items.length > 0) this.pick(which, items[Math.min(this.adding.hi, items.length - 1)], cx);
+    else this.applyAdd(cx);
+  }
+
   applyAdd(cx) {
     const section = this.addSection.value().trim();
-    const key = normalizeChord(this.addKeyInput.value());
+    const key = this.adding.chord;
     const action = this.addAction.value().trim();
-    if (!section || !key || !action) return;
+    if (!key) { this.adding.hint = "Press the new key in the box first"; cx.notify(); return; }
+    if (!section || !action) return;
     if (findConflict(this.base(), section, key) && !this.adding.confirm) { this.adding.confirm = true; cx.notify(); return; }
-    this.addKeyInput.set_value("");
     this.addAction.set_value("");
     this.save(addKey(this.base(), section, key, action), `Added ${key}`, cx);
   }
@@ -164,39 +198,46 @@ export default class KeysPage extends View {
       return div().text_color(t.working).child(`changed (was ${was})`);
     };
 
+    // A box that records the next chord pressed in it. Keys Herdr already binds never arrive.
+    const recorder = (id, handle, w, chord, { onChord, onEnter, onEscape }) => div().id(id).track_focus(handle)
+      .w(w).h(28).px(8).flex().items_center().rounded(6)
+      .border_1().border_color(t.accent).bg(t.background).text_size(12.5).cursor_pointer()
+      .text_color(chord ? t.foreground : t.dim)
+      .on_click(() => handle.focus())
+      .on_key_down((ev, cx) => {
+        cx.stop_propagation(); // Escape here cancels the row, not the dialog
+        if (ev.key === "escape") { onEscape(cx); return; }
+        if (ev.key === "enter") { this.guard(() => onEnter(cx), cx); return; }
+        const c = chordFromEvent(ev);
+        if (c) onChord(c, cx);
+      })
+      .child(chord ?? "Press a key…");
+
+    const alreadyUsed = () => div().text_size(11.5).text_color(t.dim)
+      .child("Keys Herdr already uses run instead of being recorded: change those in keys.json.");
+
     const editor = (r) => {
       const e = this.edit;
-      const bad = e.chord?.startsWith("!");
-      const conflict = e.chord && !bad ? findConflict(this.base(), r.section, e.chord, r.key) : null;
+      const conflict = e.chord ? findConflict(this.base(), r.section, e.chord, r.key) : null;
       return v_flex().gap(6).px(8).py(8).mb(4).rounded(8).bg(t.hover)
         .child(h_flex().gap(8).items_center()
-          .child(div().id("ss-record").track_focus(this.recordHandle).w(200).h(28).px(8).flex().items_center().rounded(6)
-            .border_1().border_color(t.accent).bg(t.background).text_size(12.5).cursor_pointer()
-            .text_color(e.chord && !bad ? t.foreground : t.dim)
-            .on_click(() => this.recordHandle.focus())
-            .on_key_down((ev, cx) => {
-              cx.stop_propagation(); // Escape here cancels the edit, not the dialog
-              if (ev.key === "escape") { this.edit = null; cx.notify(); return; }
-              if (ev.key === "enter") { this.guard(() => this.applyEdit(cx), cx); return; }
-              const chord = chordFromEvent(ev);
-              // Clear the typed box first: if set_value fires "change", typed("") must not wipe the chord.
-              if (chord) { this.keyInput.set_value(""); this.edit.chord = chord; this.edit.confirm = false; cx.notify(); }
-            })
-            .child(e.chord && !bad ? e.chord : "Press a key…"))
-          .child(box(this.keyInput, 220))
+          .child(recorder("ss-record", this.recordHandle, 200, e.chord, {
+            onChord: (c, cx) => { this.edit.chord = c; this.edit.confirm = false; cx.notify(); },
+            onEnter: (cx) => this.applyEdit(cx),
+            onEscape: (cx) => { this.edit = null; cx.notify(); },
+          }))
           .child(div().flex_1())
           .child(button("ss-edit-save", e.confirm ? "Replace" : "Save", (cx) => this.applyEdit(cx), t.accent))
           .child(button("ss-edit-cancel", "Cancel", (cx) => { this.edit = null; cx.notify(); })))
-        .when(bad, (el) => el.child(div().text_size(12).text_color(t.blocked).child(`Not a key: ${e.chord.slice(1)}`)))
         .when(!e.chord && Boolean(e.hint), (el) => el.child(div().text_size(12).text_color(t.blocked).child(e.hint)))
         .when(Boolean(conflict), (el) => el.child(div().text_size(12).text_color(t.working).child(`Replaces ${describe(conflict)}`)))
-        .when(Boolean(e.chord) && !bad && isTerminalKey(e.chord), (el) => el.child(div().text_size(12).text_color(t.working)
+        .when(Boolean(e.chord) && isTerminalKey(e.chord), (el) => el.child(div().text_size(12).text_color(t.working)
           .child(`Programs in the terminal use ${e.chord}`)))
-        .child(div().text_size(11.5).text_color(t.dim).child("Keys Herdr already uses run instead of being recorded: type those."));
+        .child(alreadyUsed());
     };
 
     const row = (r) => {
-      const editable = !readOnly && typeof r.action === "string";
+      const editable = !readOnly;
       const editing = this.edit && this.edit.section === r.section && this.edit.key === r.key;
       const line = h_flex().id(`ss-row-${r.section}-${r.key}`).h(30).px(8).gap(10).items_center().rounded(6).hover((s) => s.bg(t.hover))
         .child(div().id(`ss-key-${r.section}-${r.key}`).w(170).flex_none().text_color(t.accent)
@@ -211,23 +252,55 @@ export default class KeysPage extends View {
       return editing ? v_flex().child(line).child(editor(r)) : line;
     };
 
+    // The add row's section and action boxes, with their choices in a list above them.
+    const dropdown = (which, w, listW) => {
+      const open = this.adding.list === which;
+      const items = open ? this.listItems(which) : [];
+      const hi = Math.max(0, Math.min(this.adding.hi, items.length - 1));
+      const field = div().id(`ss-add-${which}`).flex_none()
+        .on_click((_e, cx) => { this.openList(which); cx.notify(); })
+        .on_key_down((ev, cx) => {
+          if (!open) return;
+          if (ev.key === "escape") { cx.stop_propagation(); this.adding.list = null; cx.notify(); }
+          if (ev.key === "down" || ev.key === "up") {
+            cx.stop_propagation();
+            this.adding.hi = Math.max(0, Math.min(items.length - 1, hi + (ev.key === "down" ? 1 : -1)));
+            cx.notify();
+          }
+        })
+        .child(box(this.listState(which), w));
+      const list = v_flex().id(`ss-add-${which}-list`).w(listW).max_h(260).overflow_y_scrollbar().p(4)
+        .rounded(8).border_1().border_color(t.border).bg(t.popover)
+        .on_mouse_down_out((_e, cx) => { this.adding.list = null; cx.notify(); })
+        .children(items.map((c, i) => h_flex().id(`ss-opt-${which}-${i}`).h(26).px(8).gap(10).flex_none().items_center()
+          .rounded(6).cursor_pointer().when(i === hi, (el) => el.bg(t.hover)).hover((s) => s.bg(t.hover))
+          .on_click((_e, cx) => this.guard(() => this.pick(which, c, cx), cx))
+          .child(div().flex_none().text_size(12.5).text_color(t.foreground).child(c.name))
+          .when(Boolean(c.about), (el) => el.child(div().flex_1().min_w(0).truncate().text_size(11.5).text_color(t.dim).child(c.about)))));
+      return Popup.new(`ss-add-${which}-popup`, field).anchor("bottom_left")
+        .when(items.length > 0, (el) => el.content(list));
+    };
+
     const addRow = () => {
-      if (!this.adding) return button("ss-add-open", "+ Add shortcut", (cx) => { this.adding = { confirm: false }; cx.notify(); }, t.accent);
-      const typed = this.addAction.value().trim();
-      const hints = typed && !typed.includes(":") ? (commands() ?? []).map((c) => c.name).filter((n) => n.startsWith(typed) && n !== typed).slice(0, 6) : [];
-      const key = normalizeChord(this.addKeyInput.value());
+      if (!this.adding) return button("ss-add-open", "+ Add shortcut", (cx) => { this.adding = { chord: null, confirm: false, list: null, hi: 0, picked: null }; cx.notify(); }, t.accent);
+      const key = this.adding.chord;
       const conflict = key ? findConflict(this.base(), this.addSection.value().trim(), key) : null;
       return v_flex().gap(6).px(8).py(8).rounded(8).bg(t.hover)
         .child(h_flex().gap(8).items_center()
-          .child(box(this.addSection, 120)).child(box(this.addKeyInput, 170)).child(box(this.addAction, 240))
+          .child(dropdown("section", 150, 240))
+          .child(recorder("ss-add-record", this.addRecordHandle, 170, this.adding.chord, {
+            onChord: (c, cx) => { this.adding.chord = c; this.adding.confirm = false; this.adding.list = null; cx.notify(); },
+            onEnter: (cx) => this.applyAdd(cx),
+            onEscape: (cx) => { this.adding = null; cx.notify(); },
+          }))
+          .child(dropdown("action", 260, 460))
           .child(div().flex_1())
           .child(button("ss-add-save", this.adding.confirm ? "Replace" : "Add", (cx) => this.applyAdd(cx), t.accent))
           .child(button("ss-add-cancel", "Cancel", (cx) => { this.adding = null; cx.notify(); })))
-        .when(hints.length > 0, (el) => el.child(h_flex().gap(4).children(hints.map((n) =>
-          button(`ss-hint-${n}`, n, (cx) => { this.addAction.set_value(n); cx.notify(); })))))
-        .when(Boolean(this.addKeyInput.value().trim()) && !key, (el) => el.child(div().text_size(12).text_color(t.blocked).child(`Not a key: ${this.addKeyInput.value().trim()}`)))
         .when(Boolean(conflict), (el) => el.child(div().text_size(12).text_color(t.working).child(`Replaces ${describe(conflict)}`)))
-        .when(Boolean(key) && isTerminalKey(key), (el) => el.child(div().text_size(12).text_color(t.working).child(`Programs in the terminal use ${key}`)));
+        .when(!key && Boolean(this.adding.hint), (el) => el.child(div().text_size(12).text_color(t.blocked).child(this.adding.hint)))
+        .when(Boolean(key) && isTerminalKey(key), (el) => el.child(div().text_size(12).text_color(t.working).child(`Programs in the terminal use ${key}`)))
+        .child(alreadyUsed());
     };
 
     return v_flex().size_full().min_h(0).gap(10).text_size(13)

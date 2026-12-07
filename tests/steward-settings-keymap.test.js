@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   normalizeChord, chordFromEvent, isTerminalKey, parseKeysFile, classify, autoFill,
   findConflict, rebind, addKey, removeKey, restore, serialize, actionLabel,
+  sectionChoices, filterChoices, choiceValue,
 } from "../mods/steward-settings/keymap.js";
 
 const D = [
@@ -177,6 +178,17 @@ test("addKey and removeKey edit one section", () => {
   assert.equal(full["mod:files"], undefined);
 });
 
+test("object actions can be rebound and removed intact", () => {
+  const resize = { command: "layout.resize", args: { id: "sidebar", px: 240 } };
+  const map = addKey(full, "global", "ctrl-shift-r", resize);
+  const moved = rebind(map, "global", "ctrl-shift-r", "ctrl-alt-r");
+  assert.deepEqual(moved.global["ctrl-alt-r"], resize);
+  assert.equal(moved.global["ctrl-shift-r"], undefined);
+  assert.equal(classify(moved, D).rows.find((r) => r.key === "ctrl-alt-r").kind, "added");
+  assert.equal(removeKey(moved, "global", "ctrl-alt-r").global["ctrl-alt-r"], undefined);
+  assert.deepEqual(map.global["ctrl-shift-r"], resize);
+});
+
 test("findConflict reports the action already on a key", () => {
   assert.equal(findConflict(full, "global", "ctrl-tab"), "tab.next");
   assert.equal(findConflict(full, "global", "ctrl-tab", "ctrl-tab"), null);
@@ -216,4 +228,27 @@ test("edits work without structuredClone, which Herdr's QuickJS lacks", () => {
   } finally {
     globalThis.structuredClone = saved;
   }
+});
+
+test("sectionChoices lists global, terminal, layouts, then sections in use", () => {
+  const map = { global: {}, "mod:files": { "ctrl-w": "files.close" }, terminal: {} };
+  assert.deepEqual(sectionChoices(map, D, ["main", "terminals"]),
+    ["global", "terminal", "layout:main", "layout:terminals", "mod:files"]);
+  assert.deepEqual(sectionChoices(null, [], []), ["global", "terminal"]);
+});
+
+test("filterChoices shows everything until the text narrows it", () => {
+  const all = [{ name: "tab.new" }, { name: "tab.next" }, { name: "pane.split" }];
+  assert.equal(filterChoices(all, "").length, 3);
+  assert.equal(filterChoices(all, "tab.new").length, 3); // an exact pick still shows the rest
+  assert.deepEqual(filterChoices(all, "TAB").map((c) => c.name), ["tab.new", "tab.next"]);
+  assert.deepEqual(filterChoices(all, "split").map((c) => c.name), ["pane.split"]);
+  assert.deepEqual(filterChoices(all, "zzz"), []);
+});
+
+test("choiceValue leaves room for a required argument", () => {
+  assert.equal(choiceValue({ name: "tab.new", args: [] }), "tab.new");
+  assert.equal(choiceValue({ name: "mod.open", args: [{ name: "name", required: true }] }), "mod.open:");
+  assert.equal(choiceValue({ name: "pane.split", args: [{ name: "dir", required: false }] }), "pane.split");
+  assert.equal(choiceValue({ name: "global" }), "global");
 });
