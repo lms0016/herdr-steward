@@ -1,0 +1,8 @@
+{
+  "place": "none",
+  "title": "Issues",
+  "overlay": { "kind": "popup", "at": "top", "offset": 40, "width": 640, "height": 0.8 },
+  "palette": [
+    { "title": "Start an issue", "command": "mod.open", "args": { "name": "issue-start" }, "words": "issue worktree github" }
+  ]
+}

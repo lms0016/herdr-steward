@@ -29,6 +29,7 @@ bash scripts/deploy.sh
 | `admin/start-admin.ps1` | 僅 Windows。桌面捷徑「Herdr Admin」的啟動腳本：提權視窗，使用獨立的 core 與設定資料夾 |
 | `scripts/deploy.ps1`、`scripts/deploy.sh` | 部署腳本；`mods/`、`layouts/` 不存在時跳過 |
 | `mods/pinpoint/` | 在 Herdr 視窗上點一下，把位置與截圖交給 agent（見下方） |
+| `mods/issue-start/` | 列出當下 Space 那個 repo 的 GitHub issue，選一個就建好 worktree 並請 agent 分析（見下方） |
 | `tests/` | 不需要 Herdr 就能跑的測試：`node --test tests/*.test.js` |
 
 之前的 `file-viewer`、`diff-viewer` 與 Files、Changes、`main` 的複製版已在 2026-12-07 移除，
@@ -67,6 +68,41 @@ bash scripts/deploy.sh
   pinpoint 發現有其他 overlay 開著，會改用對話框模式疊在最上面，點對話框裡的位置一樣能指到，
   但**畫面與截圖都會變暗**。不分辨 overlay 類型，所以歡迎頁這類開著時也會變暗。
 - 截圖存在 home 的 `data/pinpoint/`，會一直累積，要自己清。
+- 只在 Windows 驗過。
+
+## issue-start
+
+開始處理一個 issue，一步完成。
+
+1. 在要處理的 repo 的 Space 裡按 `ctrl-shift-i`（或指令面板的「Start an issue」）。
+   會列出這個 repo 的 open issue，可以打字過濾。
+2. 用方向鍵加 Enter 選一個，或直接點。之後會：
+   - 從最新的 `origin/develop` 切出分支（沒有 `develop` 就用遠端預設分支），
+     名稱由 issue 產生，例如 `docs/2-verify-scripts-deploy-sh-on-a-real-mac`。
+     type 依 label：`bug`→`fix`、`enhancement`→`feat`、`documentation`→`docs`，其他→`chore`；
+     標題沒有英數字時用 `<type>/issue-N`。
+   - 在 `worktrees.directory`（預設 `~/.herdr/worktrees`）建 worktree，開新 Space 跑 `claude`，
+     第一句話請它分析這個 issue、先不要改。
+3. 同一個 issue 再選一次：已有 worktree 就切過去（沒有 Space 就開一個跑 `claude`，不再送第一句話）。
+   分支名符合 `*/N-*`、`*/issue-N`、`issue-N` 都算同一個 issue。
+
+### 需要
+
+- `gh` 登入 `lms0016` 與 `IM-AlanLin` 兩個帳號。mod 依 `origin` 的 owner 自己選帳號，不會 `gh auth switch`。
+  對不到帳號的 repo（內網 GitLab 等）會顯示錯誤。
+- `pwsh`、`git` 在 PATH 上。
+
+### 快捷鍵
+
+和 pinpoint 一樣，自己加到 home 的 `keys.json` 的 `global` 區段：
+
+```json
+"ctrl-shift-i": "mod.open:issue-start"
+```
+
+### 已知限制
+
+- 只支援這台電腦上的 Space。
 - 只在 Windows 驗過。
 
 ## 修改內建 mod 或 layout
