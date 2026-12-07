@@ -63,8 +63,9 @@ bash scripts/deploy.sh
 
 ### 已知限制
 
-- **對話框開著時指不到它**（例如 Settings）：pinpoint 是 `window` 類型的 overlay，
-  畫在對話框底下；而且對話框開著時沒辦法在終端機輸入開啟指令。
+- **對話框開著時要用快捷鍵開**（例如 Settings）：這時沒辦法在終端機輸入指令。
+  pinpoint 發現有其他 overlay 開著，會改用對話框模式疊在最上面，點對話框裡的位置一樣能指到，
+  但**畫面與截圖都會變暗**。不分辨 overlay 類型，所以歡迎頁這類開著時也會變暗。
 - 截圖存在 home 的 `data/pinpoint/`，會一直累積，要自己清。
 - 只在 Windows 驗過。
 

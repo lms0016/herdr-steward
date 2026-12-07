@@ -3,12 +3,21 @@
 // `mod.open` shows it as a frameless window overlay covering the whole window
 // (see mod.json). Sizes are a share of the window only below 1, hence 0.9999.
 // It waits for one left click, or Esc.
+//
+// A window overlay draws under dialogs, so clicks on an open dialog go to the
+// dialog. When anything else is open, pinpoint reopens itself as a dialog on
+// top (it dims the window, screenshot included; the ring matters more).
 
 import { View, div } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { props, closeOverlay, checking, exec, notify, theme, appHome, settings } from "herdr";
-import { shotName, parseStatus, locatorText } from "./format.js";
+import { props, openOverlay, closeOverlay, checking, exec, notify, theme, appHome, settings } from "herdr";
+import { shotName, parseStatus, locatorText, needsDialog } from "./format.js";
 import { runSafe } from "./run.js";
+
+const ON_TOP = {
+  mod: "pinpoint", kind: "dialog", modal: true, frame: "none",
+  width: 0.9999, height: 0.9999, props: { onTop: true },
+};
 
 export default class Pinpoint extends View {
   init(_props, cx) {
@@ -16,6 +25,13 @@ export default class Pinpoint extends View {
     if (checking()) return;
     this.handle = cx.focus_handle();
     this.handle.focus();
+    // The copy on top must not check again, or it would reopen forever.
+    if (!props()?.onTop) cx.spawn(async () => {
+      const status = parseStatus((await runSafe(exec, "herdr-app", ["status"])).stdout);
+      if (!needsDialog(status.overlays) || this.busy) return;
+      openOverlay(ON_TOP);
+      this.close();
+    });
   }
 
   zoom() {
