@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   normalizeChord, chordFromEvent, isTerminalKey, parseKeysFile, classify, autoFill,
   findConflict, rebind, addKey, removeKey, restore, serialize, actionLabel,
+  sectionChoices, filterChoices, choiceValue,
 } from "../mods/steward-settings/keymap.js";
 
 const D = [
@@ -227,4 +228,27 @@ test("edits work without structuredClone, which Herdr's QuickJS lacks", () => {
   } finally {
     globalThis.structuredClone = saved;
   }
+});
+
+test("sectionChoices lists global, terminal, layouts, then sections in use", () => {
+  const map = { global: {}, "mod:files": { "ctrl-w": "files.close" }, terminal: {} };
+  assert.deepEqual(sectionChoices(map, D, ["main", "terminals"]),
+    ["global", "terminal", "layout:main", "layout:terminals", "mod:files"]);
+  assert.deepEqual(sectionChoices(null, [], []), ["global", "terminal"]);
+});
+
+test("filterChoices shows everything until the text narrows it", () => {
+  const all = [{ name: "tab.new" }, { name: "tab.next" }, { name: "pane.split" }];
+  assert.equal(filterChoices(all, "").length, 3);
+  assert.equal(filterChoices(all, "tab.new").length, 3); // an exact pick still shows the rest
+  assert.deepEqual(filterChoices(all, "TAB").map((c) => c.name), ["tab.new", "tab.next"]);
+  assert.deepEqual(filterChoices(all, "split").map((c) => c.name), ["pane.split"]);
+  assert.deepEqual(filterChoices(all, "zzz"), []);
+});
+
+test("choiceValue leaves room for a required argument", () => {
+  assert.equal(choiceValue({ name: "tab.new", args: [] }), "tab.new");
+  assert.equal(choiceValue({ name: "mod.open", args: [{ name: "name", required: true }] }), "mod.open:");
+  assert.equal(choiceValue({ name: "pane.split", args: [{ name: "dir", required: false }] }), "pane.split");
+  assert.equal(choiceValue({ name: "global" }), "global");
 });

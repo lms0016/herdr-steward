@@ -160,6 +160,31 @@ export function serialize(map, trailingNewline) {
   return JSON.stringify(map, null, 2) + (trailingNewline ? "\n" : "");
 }
 
+// Sections the add row offers: global, terminal, one per layout, then any other section
+// keys.json or the defaults already use (mod:<name> ones: no API lists installed mods).
+export function sectionChoices(map, defaults, layoutNames) {
+  return [...new Set([
+    "global", "terminal",
+    ...layoutNames.map((n) => `layout:${n}`),
+    ...Object.keys(map ?? {}),
+    ...defaults.map((d) => d.section),
+  ])];
+}
+
+// Choices ({ name }) matching typed text. Empty text, or text that is exactly one of
+// them (just picked), shows them all, so the list stays useful for changing a pick.
+export function filterChoices(choices, typed) {
+  const f = String(typed ?? "").trim().toLowerCase();
+  if (!f || choices.some((c) => c.name.toLowerCase() === f)) return choices;
+  return choices.filter((c) => c.name.toLowerCase().includes(f));
+}
+
+// What picking a choice writes in the box: a command whose first argument is required
+// gets "name:" so the value can be typed straight after it.
+export function choiceValue(choice) {
+  return choice.args?.[0]?.required ? `${choice.name}:` : choice.name;
+}
+
 // "tab.new" -> "tab new", like Herdr's own Keybinds list.
 export function actionLabel(action) {
   if (typeof action !== "string") return `${action?.command} ${JSON.stringify(action?.args ?? {})}`;
