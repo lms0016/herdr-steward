@@ -21,10 +21,10 @@ test("parseStatus survives bad output", () => {
 });
 
 test("locatorText rounds coordinates and includes zoom", () => {
-  const t = locatorText({ layout: "main", x: 812.4, y: 63.6, width: 1600, height: 900, zoom: 1.2, overlays: [], shot: "C:\a b\s.png" });
+  const t = locatorText({ layout: "main", x: 812.4, y: 63.6, width: 1600, height: 900, zoom: 1.2, overlays: [], shot: "C:\\a b\\s.png" });
   assert.equal(t,
     "[pinpoint] layout=main | at=(812,64) | window=1600x900 | zoom=1.2 | overlays=none\n" +
-    "shot=C:\a b\s.png");
+    "shot=C:\\a b\\s.png");
 });
 
 test("locatorText lists overlays", () => {

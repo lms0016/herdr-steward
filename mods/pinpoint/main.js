@@ -8,6 +8,7 @@ import { View, div } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { props, closeOverlay, checking, exec, notify, theme, appHome, settings } from "herdr";
 import { shotName, parseStatus, locatorText } from "./format.js";
+import { runSafe } from "./run.js";
 
 export default class Pinpoint extends View {
   init(_props, cx) {
@@ -36,13 +37,13 @@ export default class Pinpoint extends View {
       const home = appHome();
       const sep = home.includes("\\") ? "\\" : "/";
       const shot = [home, "data", "pinpoint", shotName(new Date())].join(sep);
-      const r = await exec("herdr-app", ["shot", shot]);
+      const r = await runSafe(exec, "herdr-app", ["shot", shot]);
       if (r.code !== 0) {
         notify({ title: "pinpoint failed", body: (r.stderr || r.stdout).trim().split(/\r?\n/)[0], level: "error" });
         this.close();
         return;
       }
-      const status = parseStatus((await exec("herdr-app", ["status"])).stdout);
+      const status = parseStatus((await runSafe(exec, "herdr-app", ["status"])).stdout);
       const size = this.size ?? { width: 0, height: 0 };
       cx.write_to_clipboard(locatorText({
         layout: status.layout, x, y, width: size.width, height: size.height,
