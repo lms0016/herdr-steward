@@ -27,8 +27,8 @@ test("destination routes IMSDSTC to SDSTC and the rest to SideProjects", () => {
     { path: "D:\\Projects\\SideProjects\\lioncrew-sniper", url: "git@github.com:lf2nick/lioncrew-sniper.git", needsGroup: false });
 });
 
-test("groupChoices drops Gitlab and Mail and sorts", () => {
-  assert.deepEqual(groupChoices(["SFT-Flash", "gitlab", "Mail", "FAE", "playground"]), ["FAE", "playground", "SFT-Flash"]);
+test("groupChoices drops Gitlab, Mail and dot folders and sorts", () => {
+  assert.deepEqual(groupChoices(["SFT-Flash", "gitlab", "Mail", ".claude", "FAE", "playground"]), ["FAE", "playground", "SFT-Flash"]);
   assert.deepEqual(groupChoices([]), []);
 });
 

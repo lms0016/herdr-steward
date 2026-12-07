@@ -3,7 +3,7 @@
 
 // Owners whose repos live under <root>\IM\<group> and go over the github-im SSH alias.
 const COMPANY = new Set(["intelligent-memory-limited", "im-alanlin"]);
-// Folders under <root>\IM that are not groups: GitLab mirrors and the mail archive.
+// Folders under <root>\IM that are not groups: GitLab mirrors, the mail archive, and dot folders.
 const NOT_GROUPS = new Set(["gitlab", "mail"]);
 
 // "owner/name" lower-cased from a github.com or github-im remote; null for anything else.
@@ -27,7 +27,7 @@ export function destination(root, owner, name, group) {
 
 export function groupChoices(names) {
   return names
-    .filter((n) => !NOT_GROUPS.has(String(n).toLowerCase()))
+    .filter((n) => !String(n).startsWith(".") && !NOT_GROUPS.has(String(n).toLowerCase()))
     .sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }));
 }
 
