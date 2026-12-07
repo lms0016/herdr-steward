@@ -39,3 +39,12 @@ export function outcome({ code, hasFile }) {
   if (code === 0 || code === 1) return "none";
   return "fail";
 }
+
+/**
+ * The text to put back on the clipboard after borrowing it for a paste, or null:
+ * nothing borrowed, nothing textual to give back, or the person copied something since.
+ */
+export function giveBack(borrowed, current) {
+  if (!borrowed || borrowed.before === undefined || borrowed.before === null) return null;
+  return current === borrowed.text ? borrowed.before : null;
+}
