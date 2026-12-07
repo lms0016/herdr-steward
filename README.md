@@ -36,6 +36,7 @@ bash scripts/deploy.sh
 | `mods/issue-start/` | 列出當下 Space 那個 repo 的 GitHub issue，選一個就建好 worktree 並請 agent 分析（見下方） |
 | `mods/steward-side/` | 側邊欄：內建 `sheet-side` 0.1.20 的複製版，只改了本機的 `+` 改開 `repo-open`（見下方） |
 | `mods/repo-open/` | 按 Spaces 的 `+` 開的選單：列出兩個 GitHub 帳號的 repo，開已 clone 的、clone 沒有的、開任意資料夾（見下方） |
+| `mods/worktree-sweep/` | 找出所有 repo 的 linked worktree（包含已關掉 Space、看不到的），只讓確定安全的一鍵刪掉（見下方） |
 | `tests/` | 不需要 Herdr 就能跑的測試：`node --test tests/*.test.js` |
 
 之前的 `file-viewer`、`diff-viewer` 與 Files、Changes、`main` 的複製版已在 2026-12-07 移除，
@@ -138,6 +139,37 @@ bash scripts/deploy.sh
 
 - 只做這台電腦；遠端機器那列的 `+` 維持原本的新 Space。
 - macOS 驗過列出 repo 與掃描已 clone 的資料夾；按 Clone 那段只在 Windows 驗過。
+
+## worktree-sweep
+
+找出被遺忘的 worktree 並清掉。Space 關掉之後 worktree 還在磁碟上，側邊欄卻看不到它，用這個找回來。
+
+用指令面板的「Clean up worktrees」打開。它會掃專案根目錄（規則同 repo-open）底下每個 repo 的
+`git worktree list`，列出所有 linked worktree，沒開 Space 的排前面。
+
+每一列依下面三條判斷能不能刪，全部通過才有「Remove」：
+
+1. **分支已併入** `origin/develop`（沒有就比 `origin/HEAD`）。掃描時不 fetch，按「Fetch & recheck」才 fetch 那個 repo。
+2. **沒有未提交的改動，被忽略的檔案只有建置產物**：`node_modules`、`__pycache__`、`.pytest_cache`、`.venv`、`obj`
+   在任何一層都算；`bin`、`dist`、`build` 只有同一層有專案檔（`*.csproj`、`*.fsproj`、`*.vbproj`、`*.sln`、
+   `package.json`、`pyproject.toml`、`setup.py`）時才算。其他被忽略的檔案（例如 `.superpowers/sdd/`）都會擋下來。
+3. **submodule 乾淨**：沒有只存在本地的 commit，裡面也通過第 2 條。
+
+- 刪除用 `git worktree remove`，**分支保留**。刪除前會重新檢查一次，狀態變了就不刪並更新那一列。
+- **開著 Space 的不能在這裡刪**，只有「Open」；要刪就用那個 Space 右鍵的 Remove worktree。
+- 「Remove all clean」一次刪掉所有能刪的，按兩下才執行（5 秒內）。
+- 資料夾已經不在的顯示「Prune N in `<repo>`」，只清 git 的紀錄，不碰檔案。
+
+快捷鍵自己加到 home 的 `keys.json` 的 `global` 區段，例如（Windows 與 macOS 的預設鍵都沒用到 `ctrl-shift-y`）：
+
+```json
+"ctrl-shift-y": "mod.open:worktree-sweep"
+```
+
+### 已知限制
+
+- 只做這台電腦，遠端機器的 worktree 不列。
+- macOS 驗過；Windows 未驗。
 
 ## 修改內建 mod 或 layout
 

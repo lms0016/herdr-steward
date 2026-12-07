@@ -1,0 +1,8 @@
+{
+  "place": "none",
+  "title": "Clean up worktrees",
+  "overlay": { "kind": "popup", "at": "top", "offset": 40, "width": 760, "height": 0.8 },
+  "palette": [
+    { "title": "Clean up worktrees", "command": "mod.open", "args": { "name": "worktree-sweep" }, "words": "worktree clean remove prune branch" }
+  ]
+}
