@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseGitStatus, agentCounts, homeLabel, sheetLeftOffset, isLinkedWorktree, githubBranchUrl, parseIssueCount, issueLabel } from "../mods/steward-status/format.js";
+import { parseGitStatus, agentCounts, homeLabel, sheetLeftOffset, sidebarIsRail, isLinkedWorktree, githubBranchUrl, parseIssueCount, issueLabel } from "../mods/steward-status/format.js";
 
 test("parseGitStatus reads branch, ahead/behind and change count", () => {
   const out = [
@@ -48,6 +48,18 @@ test("sheetLeftOffset follows the left margin's visibility", () => {
   assert.equal(sheetLeftOffset(tree(false)), 8);
   assert.equal(sheetLeftOffset({ id: "root", children: [] }), 0);
   assert.equal(sheetLeftOffset(null), 0);
+});
+
+test("sidebarIsRail: shown and narrower than sheet-side's expanded width", () => {
+  const tree = (sidebar) => ({ id: "root", children: [sidebar] });
+  assert.equal(sidebarIsRail(tree({ id: "sidebar", size: { px: 44 } })), true);
+  assert.equal(sidebarIsRail(tree({ id: "sidebar", size: { px: 159 } })), true);
+  assert.equal(sidebarIsRail(tree({ id: "sidebar", size: { px: 160 } })), false);
+  assert.equal(sidebarIsRail(tree({ id: "sidebar", size: { px: 288 } })), false);
+  assert.equal(sidebarIsRail(tree({ id: "sidebar", hidden: true, size: { px: 44 } })), false);
+  assert.equal(sidebarIsRail(tree({ id: "sidebar" })), false);
+  assert.equal(sidebarIsRail({ id: "root", children: [] }), false);
+  assert.equal(sidebarIsRail(null), false);
 });
 
 test("isLinkedWorktree: git dir differs from the common dir only in a linked worktree", () => {
