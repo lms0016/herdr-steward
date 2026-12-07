@@ -4,7 +4,7 @@
 // count opens its page. On the right: CPU, RAM and GPU load of this machine.
 import { View, div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { agents, appHome, checking, exec, focused, layout, notify, spaces, theme, window } from "herdr";
+import { agents, appHome, checking, exec, focused, layout, notify, run, spaces, theme, window } from "herdr";
 import {
   agentCounts, githubBranchUrl, homeLabel, isLinkedWorktree, issueLabel, parseGitStatus, parseIssueCount,
   sheetLeftOffset, sidebarIsRail, upstreamRemote,
@@ -197,6 +197,11 @@ export default class StewardStatus extends View {
       .when(n.blocked > 0, (el) => el.child(dot(t.blocked, n.blocked, "blocked")))
       .when(n.working > 0, (el) => el.child(dot(t.working, n.working, "working")))
       .when(n.done > 0, (el) => el.child(dot(t.done, n.done, "done")))
-      .when(n.idle > 0, (el) => el.child(dot(t.idle, n.idle, "idle")));
+      .when(n.idle > 0, (el) => el.child(dot(t.idle, n.idle, "idle")))
+      // herdr-steward's own settings (the sidebar's gear still opens Herdr's).
+      .child(div().id("steward-settings").flex_none().p(3).rounded(3).cursor_pointer()
+        .hover((s) => s.bg(t.hover))
+        .on_click(() => run("mod.open", { name: "steward-settings" }))
+        .child(icon("settings", t.muted)));
   }
 }

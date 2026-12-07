@@ -1,0 +1,219 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import {
+  normalizeChord, chordFromEvent, isTerminalKey, parseKeysFile, classify, autoFill,
+  findConflict, rebind, addKey, removeKey, restore, serialize, actionLabel,
+} from "../mods/steward-settings/keymap.js";
+
+const D = [
+  { section: "global", keys: "ctrl-shift-t", action: "tab.new" },
+  { section: "global", keys: "ctrl-tab", action: "tab.next" },
+  { section: "global", keys: "ctrl-pagedown", action: "tab.next" },
+  { section: "global", keys: "ctrl-?", action: "app.help" },
+  { section: "terminal", keys: "ctrl-shift-f", action: "terminal.search" },
+];
+const full = {
+  global: { "ctrl-shift-t": "tab.new", "ctrl-tab": "tab.next", "ctrl-pagedown": "tab.next", "ctrl-?": "app.help" },
+  terminal: { "ctrl-shift-f": "terminal.search" },
+};
+
+test("normalizeChord orders modifiers and lowercases", () => {
+  assert.equal(normalizeChord("Shift-Ctrl-T"), "ctrl-shift-t");
+  assert.equal(normalizeChord("alt-super-ctrl-f12"), "ctrl-alt-super-f12");
+  assert.equal(normalizeChord("ctrl-shift-/"), "ctrl-shift-/");
+  assert.equal(normalizeChord("ctrl--"), "ctrl--");
+  assert.equal(normalizeChord("f2"), "f2");
+  assert.equal(normalizeChord("ctrl-"), null);
+  assert.equal(normalizeChord("ctrl-shift"), null);
+  assert.equal(normalizeChord("hyper-x"), null);
+  assert.equal(normalizeChord(""), null);
+});
+
+test("normalizeChord rejects key names that can never fire", () => {
+  assert.equal(normalizeChord("ctrl+shift+t"), null);
+  assert.equal(normalizeChord("ctrl-foo"), null);
+  assert.equal(normalizeChord("ctrl-shiftt"), null);
+  assert.equal(normalizeChord("ctrl-f25"), null);
+  assert.equal(normalizeChord("ctrl-pagedown"), "ctrl-pagedown");
+  assert.equal(normalizeChord("ctrl-backspace"), "ctrl-backspace");
+  assert.equal(normalizeChord("ctrl-,"), "ctrl-,");
+  assert.equal(normalizeChord("alt-]"), "alt-]");
+  assert.equal(normalizeChord("ctrl-f24"), "ctrl-f24");
+});
+
+test("moving a default onto another default's key is not undone", () => {
+  const map = rebind(full, "global", "ctrl-shift-t", "ctrl-?"); // replaces app.help
+  const { rows, missing } = classify(map, D);
+  assert.deepEqual(missing.map((d) => d.keys), []);
+  const r = rows.find((r) => r.key === "ctrl-?");
+  assert.equal(r.kind, "changed");
+  assert.deepEqual(r.original, { key: "ctrl-?", action: "app.help" });
+  assert.deepEqual(r.moved, { key: "ctrl-shift-t", action: "tab.new" });
+  assert.deepEqual(autoFill(map, D).added, []);
+  assert.deepEqual(restore(map, r), full); // puts both keys back
+});
+
+test("chordFromEvent builds a chord and ignores bare modifiers", () => {
+  assert.equal(chordFromEvent({ key: "u", modifiers: { control: true, shift: true } }), "ctrl-shift-u");
+  assert.equal(chordFromEvent({ key: "F12", modifiers: { control: true } }), "ctrl-f12");
+  assert.equal(chordFromEvent({ key: "shift", modifiers: { shift: true } }), null);
+});
+
+test("isTerminalKey flags keys programs rely on", () => {
+  assert.equal(isTerminalKey("ctrl-w"), true);
+  assert.equal(isTerminalKey("ctrl-["), true);
+  assert.equal(isTerminalKey("ctrl-shift-w"), false);
+});
+
+test("parseKeysFile reports invalid JSON and treats a missing file as null", () => {
+  assert.deepEqual(parseKeysFile(null), { map: null, error: null });
+  assert.equal(parseKeysFile("{ nope").map, null);
+  assert.ok(parseKeysFile("{ nope").error);
+  assert.deepEqual(parseKeysFile('{"global":{"f2":"tab.rename"}}'), { map: { global: { f2: "tab.rename" } }, error: null });
+});
+
+test("classify marks default, changed, added", () => {
+  const map = structuredClone(full);
+  map.global["ctrl-?"] = "app.palette";
+  map.global["ctrl-f12"] = "mod.open:pinpoint";
+  const { rows, missing } = classify(map, D);
+  const kind = (k) => rows.find((r) => r.key === k).kind;
+  assert.equal(kind("ctrl-shift-t"), "default");
+  assert.equal(kind("ctrl-?"), "changed");
+  assert.deepEqual(rows.find((r) => r.key === "ctrl-?").original, { key: "ctrl-?", action: "app.help" });
+  assert.equal(kind("ctrl-f12"), "added");
+  assert.deepEqual(missing, []);
+});
+
+test("classify pairs a moved default with the user's key", () => {
+  const map = structuredClone(full);
+  delete map.global["ctrl-shift-t"];
+  map.global["ctrl-alt-t"] = "tab.new";
+  const { rows, missing } = classify(map, D);
+  const r = rows.find((r) => r.key === "ctrl-alt-t");
+  assert.equal(r.kind, "moved");
+  assert.deepEqual(r.original, { key: "ctrl-shift-t", action: "tab.new" });
+  assert.deepEqual(missing, []);
+});
+
+test("a missing key of a multi-key default action is still missing", () => {
+  const map = structuredClone(full);
+  delete map.global["ctrl-pagedown"];
+  assert.deepEqual(classify(map, D).missing, [D[2]]);
+});
+
+test("pairing is one to one in file order", () => {
+  const map = structuredClone(full);
+  delete map.global["ctrl-tab"];
+  delete map.global["ctrl-pagedown"];
+  map.global["alt-n"] = "tab.next";
+  const { rows, missing } = classify(map, D);
+  assert.deepEqual(rows.find((r) => r.key === "alt-n").original, { key: "ctrl-tab", action: "tab.next" });
+  assert.deepEqual(missing, [D[2]]);
+});
+
+test("layout and mod sections are always added", () => {
+  const map = { ...structuredClone(full), "mod:files": { "ctrl-w": "files.close" } };
+  assert.equal(classify(map, D).rows.find((r) => r.section === "mod:files").kind, "added");
+});
+
+test("classify with no keys.json shows every default", () => {
+  const { rows, missing } = classify(null, D);
+  assert.equal(rows.length, D.length);
+  assert.ok(rows.every((r) => r.kind === "default"));
+  assert.deepEqual(missing, []);
+});
+
+test("autoFill adds missing defaults but not moved ones", () => {
+  const map = structuredClone(full);
+  delete map.terminal["ctrl-shift-f"];
+  delete map.global["ctrl-shift-t"];
+  map.global["ctrl-alt-t"] = "tab.new";
+  const { map: out, added } = autoFill(map, D);
+  assert.equal(out.terminal["ctrl-shift-f"], "terminal.search");
+  assert.equal(out.global["ctrl-shift-t"], undefined);
+  assert.deepEqual(added, [D[4]]);
+  assert.equal(map.terminal["ctrl-shift-f"], undefined); // input untouched
+});
+
+test("autoFill creates a missing section", () => {
+  const map = structuredClone(full);
+  delete map.terminal;
+  assert.equal(autoFill(map, D).map.terminal["ctrl-shift-f"], "terminal.search");
+});
+
+test("autoFill leaves a missing keys.json alone", () => {
+  assert.deepEqual(autoFill(null, D), { map: null, added: [] });
+});
+
+test("rebind then restore round-trips a default", () => {
+  const moved = rebind(full, "global", "ctrl-shift-t", "ctrl-alt-t");
+  assert.equal(moved.global["ctrl-alt-t"], "tab.new");
+  assert.equal(moved.global["ctrl-shift-t"], undefined);
+  assert.equal(Object.keys(moved.global)[0], "ctrl-alt-t"); // renamed in place
+  const row = classify(moved, D).rows.find((r) => r.key === "ctrl-alt-t");
+  const back = restore(moved, row);
+  assert.deepEqual(back, full);
+  assert.deepEqual(Object.keys(back.global), Object.keys(full.global)); // one-line diffs
+});
+
+test("rebind onto a bound key replaces that binding", () => {
+  const out = rebind(full, "global", "ctrl-shift-t", "ctrl-tab");
+  assert.equal(out.global["ctrl-tab"], "tab.new");
+  assert.equal(Object.keys(out.global).length, 3);
+});
+
+test("restore puts a changed default's action back", () => {
+  const map = structuredClone(full);
+  map.global["ctrl-?"] = "app.palette";
+  const row = classify(map, D).rows.find((r) => r.key === "ctrl-?");
+  assert.deepEqual(restore(map, row), full);
+});
+
+test("addKey and removeKey edit one section", () => {
+  const added = addKey(full, "mod:files", "ctrl-w", "files.close");
+  assert.equal(added["mod:files"]["ctrl-w"], "files.close");
+  assert.deepEqual(removeKey(added, "mod:files", "ctrl-w")["mod:files"], {});
+  assert.equal(full["mod:files"], undefined);
+});
+
+test("findConflict reports the action already on a key", () => {
+  assert.equal(findConflict(full, "global", "ctrl-tab"), "tab.next");
+  assert.equal(findConflict(full, "global", "ctrl-tab", "ctrl-tab"), null);
+  assert.equal(findConflict(full, "global", "ctrl-alt-t"), null);
+  assert.equal(findConflict(full, "mod:x", "ctrl-tab"), null);
+});
+
+test("serialize keeps control-character escapes and object actions", () => {
+  const map = {
+    terminal: { "ctrl-backspace": "send:\u0017" },
+    global: { "ctrl-shift-r": { command: "layout.resize", args: { id: "sidebar", px: 240 } } },
+  };
+  const text = serialize(map, true);
+  assert.ok(text.includes('"send:\\u0017"'));
+  assert.ok(text.endsWith("}\n"));
+  assert.ok(serialize(map, false).endsWith("}"));
+  assert.deepEqual(JSON.parse(text), map);
+});
+
+test("actionLabel reads like the built-in help", () => {
+  assert.equal(actionLabel("tab.new"), "tab new");
+  assert.equal(actionLabel("space.select:1"), "space select 1");
+  assert.equal(actionLabel("send:\u0017"), 'type "\\u0017"');
+  assert.equal(actionLabel({ command: "layout.resize", args: { px: 240 } }), 'layout.resize {"px":240}');
+});
+
+test("edits work without structuredClone, which Herdr's QuickJS lacks", () => {
+  const saved = globalThis.structuredClone;
+  globalThis.structuredClone = undefined;
+  try {
+    const moved = rebind(full, "global", "ctrl-shift-t", "ctrl-alt-t");
+    assert.equal(moved.global["ctrl-alt-t"], "tab.new");
+    assert.equal(addKey(full, "global", "f9", "tab.new").global.f9, "tab.new");
+    assert.equal(removeKey(full, "global", "f2").global["ctrl-tab"], "tab.next");
+    const missing = { global: { ...full.global } };
+    assert.deepEqual(autoFill(missing, D).added, [D[4]]);
+  } finally {
+    globalThis.structuredClone = saved;
+  }
+});
