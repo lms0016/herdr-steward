@@ -29,7 +29,7 @@ bash scripts/deploy.sh
 | `admin/start-admin.ps1` | 僅 Windows。桌面捷徑「Herdr Admin」的啟動腳本：提權視窗，使用獨立的 core 與設定資料夾 |
 | `scripts/deploy.ps1`、`scripts/deploy.sh` | 部署腳本；`mods/`、`layouts/` 不存在時跳過 |
 | `layouts/steward-main.json` | 自己的主 layout：內建 `main` 的複製版，最下面加了狀態列 |
-| `mods/steward-status/` | 狀態列：Admin 標記、焦點終端機的 git 分支（worktree 會標 `[worktree]`；已推到 GitHub 的分支點一下開啟網頁）與變更數、repo 的 open issue 數（點一下開 issue 頁）、本機 CPU／RAM／GPU／VRAM、各狀態的 agent 數。視窗太窄時 VRAM、GPU、RAM、CPU 依序整項讓位，接著分支名截斷；最右邊的齒輪開 `steward-settings` |
+| `mods/steward-status/` | 狀態列：Admin 標記、焦點終端機的 git 分支（worktree 會標 `[worktree]`；已推到 GitHub 的分支點一下開啟網頁）與變更數、repo 的 open issue 數（點一下開 `issue-start`，同 `ctrl-shift-i`）、本機 CPU／RAM／GPU／VRAM、各狀態的 agent 數。視窗太窄時 VRAM、GPU、RAM、CPU 依序整項讓位，接著分支名截斷；最右邊的齒輪開 `steward-settings` |
 | `mods/steward-settings/` | 自己的設定頁（狀態列齒輪或 `ctrl-shift-p` 搜「Steward settings」）。Keys 頁列出 `keys.json`，標示預設／自己加的／改過的，可改鍵、新增、還原、刪除，打開時自動補回缺少的預設鍵；內建設定從頁面左下「Herdr settings →」進去 |
 | `scripts/dump-default-keys.ps1` | Herdr 升級後跑一次並提交：更新 `mods/steward-settings/default-keys.json`（預設快捷鍵快照）。版本對不上時 Keys 頁會提示且不自動補鍵 |
 | `mods/pinpoint/` | 在 Herdr 視窗上點一下，把位置與截圖交給 agent（見下方） |
@@ -78,7 +78,7 @@ bash scripts/deploy.sh
 
 開始處理一個 issue，一步完成。
 
-1. 在要處理的 repo 的 Space 裡按 `ctrl-shift-i`（或指令面板的「Start an issue」）。
+1. 在要處理的 repo 的 Space 裡按 `ctrl-shift-i`、點狀態列的 issue 數，或用指令面板的「Start an issue」。
    會列出這個 repo 的 open issue，可以打字過濾。
 2. 用方向鍵加 Enter 選一個，或直接點。之後會：
    - 從最新的 `origin/develop` 切出分支（沒有 `develop` 就用遠端預設分支），
