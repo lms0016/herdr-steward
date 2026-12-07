@@ -255,3 +255,38 @@ export async function scanAll(io) {
   });
   return { root, rows: sortRows(rows), errors };
 }
+
+const sameDir = (a, b) => slash(a).toLowerCase() === slash(b).toLowerCase();
+const sameVerdict = (a, b) => a.removable === b.removable && (a.reasons ?? []).join("\n") === (b.reasons ?? []).join("\n");
+
+// Removes a row's worktree only if it is still what the scan showed: listed, not open as a
+// Space, and with the same removable verdict. Otherwise returns the refreshed row instead.
+// The branch is kept: `git worktree remove` never touches branches.
+export async function removeRow(io, row) {
+  try {
+    const fresh = (await listWorktrees(io, row.main)).find((w) => sameDir(w.path, row.path));
+    if (!fresh) return fail("It is no longer a worktree of this repo. Rescan.");
+    const refreshed = { ...fresh, ...(await checkRow(io, fresh)) };
+    if (fresh.space) return { ok: false, error: "It is open as a space now: use that space's Remove worktree.", row: refreshed };
+    if (!row.removable || !refreshed.removable || !sameVerdict(row, refreshed)) {
+      return { ok: false, error: "It changed since the scan, so it was not removed.", row: refreshed };
+    }
+    // git refuses a worktree with submodules unless forced; checkRow already found them clean.
+    const { mods } = await submodules(io, row.path);
+    const r = await git(io, row.main, ["worktree", "remove", ...(mods.length ? ["--force"] : []), row.path], 600_000);
+    return r.ok ? { ok: true } : fail(r.error);
+  } catch (e) {
+    return fail(String(e?.message ?? e));
+  }
+}
+
+// Forgets every worktree of this repo whose folder is gone. Deletes no files.
+export async function pruneRepo(io, main) {
+  const r = await git(io, main, ["worktree", "prune"]);
+  return r.ok ? { ok: true } : fail(r.error);
+}
+
+export async function fetchRepo(io, main) {
+  const r = await git(io, main, ["fetch", "origin"], 120_000);
+  return r.ok ? { ok: true } : fail(r.error);
+}

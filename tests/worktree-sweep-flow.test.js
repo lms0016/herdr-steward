@@ -4,7 +4,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync, existsSync } from "node:fs";
 import { join, basename } from "node:path";
 import { tmpdir } from "node:os";
-import { findClones, listWorktrees, checkRow, scanAll } from "../mods/worktree-sweep/flow.js";
+import { findClones, listWorktrees, checkRow, scanAll, removeRow, pruneRepo, fetchRepo } from "../mods/worktree-sweep/flow.js";
 import * as repoOpen from "../mods/repo-open/flow.js";
 
 const ok = (stdout = "") => ({ code: 0, stdout, stderr: "" });
@@ -113,6 +113,49 @@ test("findClones reads the Windows scan's JSON too", async () => {
   assert.deepEqual(await findClones(io, "D:\\Projects"), { ok: true, clones: ["D:\\Projects\\IM\\FAE\\x"] });
 });
 
+const wtList = ok(list(["worktree /p/x", "HEAD a", "branch refs/heads/develop"], ["worktree /p/wt a", "HEAD b", "branch refs/heads/feat/1"]));
+const cleanRow = { main: "/p/x", repo: "x", path: "/p/wt a", branch: "feat/1", head: "b", locked: null, prunable: false,
+  space: null, base: "origin/develop", at: null, removable: true, reasons: [] };
+
+test("removeRow refuses when a space opened since the scan", async () => {
+  const io = fakeIo({ spaces: [{ id: "s", folder: "/p/wt a", machine: null }], rules: [["worktree list", wtList]] });
+  const r = await removeRow(io, cleanRow);
+  assert.equal(r.ok, false);
+  assert.match(r.error, /open as a space/);
+  assert.equal(r.row.space, "s");
+  assert.ok(!io.calls.some((c) => c.line.includes("worktree remove")));
+});
+
+test("removeRow refuses when the fresh check differs", async () => {
+  const io = fakeIo({ rules: [["worktree list", wtList], ["status", ok("?? new.txt\0")]] });
+  const r = await removeRow(io, cleanRow);
+  assert.equal(r.ok, false);
+  assert.ok(r.row.reasons.includes("Uncommitted changes: new.txt"));
+  assert.ok(!io.calls.some((c) => c.line.includes("worktree remove")));
+});
+
+test("removeRow refuses a worktree that is no longer listed", async () => {
+  const io = fakeIo({ rules: [["worktree list", ok(list(["worktree /p/x", "HEAD a", "branch refs/heads/develop"]))]] });
+  const r = await removeRow(io, cleanRow);
+  assert.equal(r.ok, false);
+  assert.match(r.error, /no longer a worktree/);
+});
+
+test("removeRow removes with the exact path and no --force", async () => {
+  const io = fakeIo({ rules: [["worktree list", wtList]] });
+  assert.deepEqual(await removeRow(io, cleanRow), { ok: true });
+  const call = io.calls.find((c) => c.line.includes("worktree remove"));
+  assert.equal(call.line, "git worktree remove /p/wt a");
+  assert.equal(call.opts.cwd, "/p/x");
+});
+
+test("pruneRepo and fetchRepo run in the main checkout and report failures", async () => {
+  const io = fakeIo({ rules: [["fetch", fail("fatal: could not read from remote")]] });
+  assert.deepEqual(await pruneRepo(io, "/p/x"), { ok: true });
+  assert.deepEqual(await fetchRepo(io, "/p/x"), { ok: false, error: "fatal: could not read from remote" });
+  assert.deepEqual(io.calls.map((c) => [c.line, c.opts.cwd]), [["git worktree prune", "/p/x"], ["git fetch origin", "/p/x"]]);
+});
+
 // ---- real git ----------------------------------------------------------------------------
 
 const realIo = (root) => ({
@@ -178,6 +221,26 @@ test("scanAll finds and judges real worktrees", { skip: process.platform === "wi
     assert.equal(byName("with space").removable, true);
     assert.deepEqual(byName("wt-gone").reasons, ["Folder missing"]);
     assert.ok(existsSync(join(f.wts, "wt-merged")));
+  } finally {
+    rmSync(f.base, { recursive: true, force: true });
+  }
+});
+
+test("removeRow and pruneRepo on real worktrees keep branches and refuse unmerged ones", { skip: process.platform === "win32" }, async () => {
+  const f = fixture();
+  try {
+    const io = realIo(f.root);
+    const { rows } = await scanAll(io);
+    const row = (name) => rows.find((x) => basename(x.path) === name);
+    assert.deepEqual(await removeRow(io, row("wt-merged")), { ok: true });
+    assert.deepEqual(await removeRow(io, row("with space")), { ok: true });
+    assert.ok(!existsSync(join(f.wts, "wt-merged")));
+    assert.ok(!existsSync(join(f.wts, "with space")));
+    assert.match(f.g(f.repo, "branch", "--list", "feat/merged", "feat/space"), /feat\/merged[\s\S]*feat\/space/);
+    assert.equal((await removeRow(io, row("wt-ahead"))).ok, false);
+    assert.ok(existsSync(join(f.wts, "wt-ahead")));
+    assert.deepEqual(await pruneRepo(io, f.repo), { ok: true });
+    assert.ok(!(await listWorktrees(io, f.repo)).some((w) => w.prunable));
   } finally {
     rmSync(f.base, { recursive: true, force: true });
   }
