@@ -56,3 +56,35 @@ export function pickAgent(file, root, candidates, platform) {
   }
   return best ? best.c.address : null;
 }
+
+// The agent to hand a question about `file` to, or null.
+// io = { agents(): AgentInfo[], hc(args), exec(cmd, args, { cwd, on }) }; hc and exec resolve
+// with { code, stdout }. `on`: the file's machine (null for this one).
+export async function findAgent(io, file, on, platform) {
+  const dir = String(file).replace(/[\\/][^\\/]*$/, "") || "/";
+  let root;
+  try {
+    const r = await io.exec("git", ["rev-parse", "--show-toplevel"], { cwd: dir, on });
+    if (r.code !== 0) return null;
+    root = r.stdout.trim();
+  } catch {
+    return null;
+  }
+  if (!root) return null;
+  const here = (a) => (on ? a.address.startsWith(`${on}/`) : !a.address.includes("/"));
+  const list = io.agents().filter(here);
+  const candidates = [];
+  for (const a of list) {
+    try {
+      const r = await io.hc(["get", a.address, "--json"]);
+      if (r.code !== 0) continue;
+      const cwd = JSON.parse(r.stdout)?.foreground?.cwd;
+      if (cwd) candidates.push({ address: a.address, cwd, focused: a.focused, seq: a.seq });
+    } catch {
+      // Finished or unreachable: not a candidate.
+    }
+  }
+  const address = pickAgent(file, root, candidates, platform);
+  const hit = address && list.find((a) => a.address === address);
+  return hit ? { address: hit.address, space: hit.space, tab: hit.tab } : null;
+}
