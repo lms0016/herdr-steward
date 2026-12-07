@@ -42,9 +42,10 @@ test("captureCommand has nothing for linux", () => {
   assert.equal(captureCommand("linux", "/a.png"), null);
 });
 
-test("outcome: a file wins, exit 1 is a quiet cancel, anything else fails", () => {
+test("outcome: a file wins, exit 0 or 1 without one is a quiet cancel, anything else fails", () => {
   assert.equal(outcome({ code: 0, hasFile: true }), "ok");
   assert.equal(outcome({ code: 1, hasFile: false }), "none");
-  assert.equal(outcome({ code: 0, hasFile: false }), "fail");
+  assert.equal(outcome({ code: 0, hasFile: false }), "none");
   assert.equal(outcome({ code: -1, hasFile: false }), "fail");
+  assert.equal(outcome({ code: 2, hasFile: false }), "fail");
 });

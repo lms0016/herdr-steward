@@ -30,12 +30,12 @@ export function captureCommand(platform, file) {
 }
 
 /**
- * What the capture amounted to. screencapture exits 1 when the person presses Esc
- * (measured in Herdr, 2026-12-07); exit 0 with no file means it could not capture,
- * most likely missing Screen Recording permission.
+ * What the capture amounted to. Esc made screencapture exit 1 once and 0 once
+ * (measured in Herdr, 2026-12-07), so no file after 0 or 1 is a quiet cancel.
+ * Missing Screen Recording permission may look the same; the README covers it.
  */
 export function outcome({ code, hasFile }) {
   if (hasFile) return "ok";
-  if (code === 1) return "none";
+  if (code === 0 || code === 1) return "none";
   return "fail";
 }
