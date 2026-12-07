@@ -20,7 +20,7 @@
   因為 mod 不能 import 別的資料夾。
 - **Open in center**：`tab.new { space, name, mod: "file-viewer", props: { file, on } }`，用 Herdr 內建的
   `file-viewer`（Markdown 排版、Source 切換）。同一個 Space 已開著同一個檔案就切過去，不重開；
-  `run` 不回傳 tab id，所以用 `shared` 記「Space/分頁名 → 檔案」對應，分頁名重複時加 ` (2)`
+  `run` 不回傳 tab id，所以用 `shared` 記「Space/分頁名 → 檔案」對應，分頁名重複時加上「(2)」
   （概念借自 11-04 的舊版 `my-files/open-tab.js`，程式重寫）。
 - **Copy path**：完整路徑寫進剪貼簿（`cx.write_to_clipboard`）。
 - **Reveal**：macOS `open -R <path>`；Windows `explorer.exe /select,<path>`（斜線轉反斜線）；

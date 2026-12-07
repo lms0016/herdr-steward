@@ -29,10 +29,12 @@
 ### Task 1: file-menu helpers
 
 **Files:**
+
 - Create: `mods/steward-files/file-menu.js`
 - Test: `tests/steward-files-menu.test.js`
 
 **Interfaces:**
+
 - Produces:
   - `menuItems(platform: string, on: string|null) -> {id: "open"|"copy"|"reveal", label: string}[]`
     labels: `Open in center`, `Copy path`, `Reveal in Finder` (macos) / `Reveal in File Explorer` (windows) / `Open containing folder` (other); no `reveal` when `on`.
@@ -52,9 +54,11 @@
 ### Task 2: the menu in the panel
 
 **Files:**
+
 - Modify: `mods/steward-files/main.js` (`rows`, `render`, `init`), `layouts/steward-main.json` (Files block `mod`), `README.md`
 
 **Interfaces:**
+
 - Consumes: Task 1's three functions.
 
 - [ ] **Step 1:** File rows get `.on_mouse_down("right", …)` → `openOverlay({ mod: "steward-files", kind: "popup", props: { menu: { file: under(root, path), on, space } } })`; folder rows none.
