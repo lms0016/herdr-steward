@@ -28,3 +28,9 @@ export function locatorText({ layout, x, y, width, height, zoom, overlays, shot 
     `window=${Math.round(width)}x${Math.round(height)} | zoom=${Number(Number(zoom).toFixed(2))} | overlays=${list}\n` +
     `shot=${shot}`;
 }
+
+// Anything open besides toasts (pinpoint is already left out by parseStatus)
+// means pinpoint must stack above it as a dialog, or clicks go to it instead.
+export function needsDialog(overlays) {
+  return overlays.some((o) => o !== "toast");
+}
