@@ -28,9 +28,45 @@ bash scripts/deploy.sh
 | --- | --- |
 | `admin/start-admin.ps1` | 僅 Windows。桌面捷徑「Herdr Admin」的啟動腳本：提權視窗，使用獨立的 core 與設定資料夾 |
 | `scripts/deploy.ps1`、`scripts/deploy.sh` | 部署腳本；`mods/`、`layouts/` 不存在時跳過 |
+| `mods/pinpoint/` | 在 Herdr 視窗上點一下，把位置與截圖交給 agent（見下方） |
+| `tests/` | 不需要 Herdr 就能跑的測試：`node --test tests/*.test.js` |
 
-目前沒有任何 mod 或 layout。之前的 `file-viewer`、`diff-viewer` 與 Files、Changes、`main`
-的複製版已在 2026-12-07 移除，要重新做時從 git 歷史找。
+之前的 `file-viewer`、`diff-viewer` 與 Files、Changes、`main` 的複製版已在 2026-12-07 移除，
+要參考時從 git 歷史找。
+
+## pinpoint
+
+寫 mod 時，用來跟 agent 說「這個區塊有問題」或「新的東西想放在這裡」。
+
+1. 開啟：`herdr-app do mod.open --name pinpoint`，或綁快捷鍵（見下方）。
+   畫面上方出現「Click the spot to point at. Esc to cancel.」。
+2. 點一下要指的位置。點的地方會出現圓圈，接著截圖，右下角跳出「Location copied」。
+3. 剪貼簿裡是兩行，直接貼給 agent：
+
+   ```text
+   [pinpoint] layout=main | at=(278,74) | window=2560x1392 | zoom=1.2 | overlays=none
+   shot=C:\Users\<你>\.config\herdr-admin\data\pinpoint\2026-12-07-110532.png
+   ```
+
+   `at` 與 `window` 是視窗 px（已乘上縮放），除以 `zoom` 才是 layout 檔裡的 px。
+   哪個區塊、哪個 mod 由 agent 對照當下的 `layouts/<layout>.json` 判斷，pinpoint 自己不判斷。
+
+按 Esc 取消，什麼都不做。
+
+### 快捷鍵
+
+`keys.json` 不在這個 repo 的管理範圍，要自己加到 home 的 `keys.json` 的 `global` 區段：
+
+```json
+"ctrl-f12": "mod.open:pinpoint"
+```
+
+### 已知限制
+
+- **對話框開著時指不到它**（例如 Settings）：pinpoint 是 `window` 類型的 overlay，
+  畫在對話框底下；而且對話框開著時沒辦法在終端機輸入開啟指令。
+- 截圖存在 home 的 `data/pinpoint/`，會一直累積，要自己清。
+- 只在 Windows 驗過。
 
 ## 修改內建 mod 或 layout
 
