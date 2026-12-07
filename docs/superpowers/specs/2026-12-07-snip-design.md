@@ -40,8 +40,7 @@ Claude Code 收到圖片路徑會當成圖片附上。
      後面加一個空白；剪貼簿先讀出原內容，寫入路徑，`pane.focus` 回到步驟 2 的 terminal，
      `terminal.paste`，之後把原本的文字放回剪貼簿。不按 Enter。
    - **使用者取消**（Esc）：什麼都不做、不通知。
-   - **失敗**：發錯誤通知。macOS **沒有螢幕錄製權限時 `screencapture` 不報錯、也不產生檔案**
-     （2026-12-07 在沒權限的 terminal 實測），所以「沒拿到檔案、又判斷不出是取消」要當失敗，
+   - **失敗**：發錯誤通知。「沒拿到檔案、又判斷不出是取消」要當失敗，
      通知內容提醒去「系統設定 → 隱私權與安全性 → 螢幕錄製」允許 Herdr。
 5. 完成後 mod 自己關掉，不留 overlay。
 
@@ -54,14 +53,21 @@ Claude Code 收到圖片路徑會當成圖片附上。
 
 ## 限制與已知事實
 
-- 驗過：這台 Mac 的 `screencapture` 支援 `-i`（互動）、`-s`（只允許框選）。
+- 驗過（2026-12-07，這台 Mac，從 Claude Code 的背景 shell 執行）：
+  - `screencapture` 支援 `-i`（互動）、`-s`（只允許框選）。
+  - `screencapture -x <檔>` 約 0.15 秒、結束碼 0、產生完整畫面。
+  - `screencapture -i -s <檔>` 從背景 shell 執行時**立刻結束、結束碼 0、沒有檔案**，
+    沒有出現框選畫面。結束碼和「使用者按 Esc」看起來可能一樣，只能靠有沒有檔案判斷。
+  - 更正：先前寫「沒權限時不報錯也不產生檔案」是誤判，當時的失敗原因未查明。
 - **未驗，實作的第一步就驗**：
-  1. macOS 按 Esc 時 `screencapture -i` 的結束碼，會不會留下空檔案；
-     能不能和「沒權限」區分開。區分不開時，取消也跳一則輕量提示（不是錯誤），
-     提示裡帶權限設定的位置。
-  2. mod 用 `mod.open` 開啟（開出 overlay）時，`focused()` 是否仍回傳原本的 terminal。
+  1. 從 Herdr 的 `exec` 執行 `screencapture -i -s` 會不會出現框選畫面
+     （上面背景 shell 不會）。不會的話，試 `open -a Screenshot` 之類從 GUI 啟動的方式，
+     做不到就回來討論，不自行換做法。
+  2. 按 Esc 時的結束碼與檔案；能不能和「沒權限」區分開。區分不開時，
+     沒拿到檔案就跳一則輕量提示（不是錯誤），提示裡帶權限設定的位置。
+  3. mod 用 `mod.open` 開啟（開出 overlay）時，`focused()` 是否仍回傳原本的 terminal。
      不是的話，改成 layout 裡常駐的 mod 收 `snip.capture` 指令，回來討論再改。
-  3. Windows 叫出剪取工具框選的方式（`SnippingTool.exe /clip`、`ms-screenclip:` 等）
+  4. Windows 叫出剪取工具框選的方式（`SnippingTool.exe /clip`、`ms-screenclip:` 等）
      哪個在使用者的 Windows 上可用，以及取消時怎麼判斷（等到逾時才算取消太久，要找更早的訊號）。
      這部分由使用者在 Windows 上實跑，回報時附可直接貼上的指令。
 - 執行的程式只有：macOS `screencapture`、Windows `powershell.exe` 與剪取工具。不連網、
