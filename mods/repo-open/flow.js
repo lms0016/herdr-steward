@@ -86,11 +86,12 @@ export async function listRepos(io) {
   };
 }
 
-// A space on this computer already showing that folder is selected; otherwise a new one.
+// A space on this computer already showing that folder is selected; otherwise a new one,
+// on this computer even when the focused space is on another machine.
 export function openFolder(io, path) {
   const s = io.spaces.find((x) => !x.machine && sameDir(x.folder, path));
   if (s) io.run("space.select", { id: s.id });
-  else io.run("space.new", { folder: path });
+  else io.run("space.new", { folder: path, machine: "" });
 }
 
 export async function cloneRepo(io, root, repo, group) {

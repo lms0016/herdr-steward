@@ -106,7 +106,7 @@ test("openFolder selects a local space already in that folder", () => {
 test("openFolder makes a new space otherwise", () => {
   const io = fakeIo({ spaces: [{ id: "remote", folder: "D:\\Projects\\x", machine: "home" }] });
   openFolder(io, "D:\\Projects\\x");
-  assert.deepEqual(io.runs, [{ name: "space.new", args: { folder: "D:\\Projects\\x" } }]);
+  assert.deepEqual(io.runs, [{ name: "space.new", args: { folder: "D:\\Projects\\x", machine: "" } }]);
 });
 
 const personal = { slug: "lms0016/a", owner: "lms0016", name: "a" };
@@ -135,7 +135,7 @@ test("cloneRepo clones over github-im, sets the owner and opens the space", asyn
   assert.equal(clone.line, "git clone git@github-im:Intelligent-Memory-Limited/x.git D:\\P\\IM\\SFT-Flash\\x");
   assert.equal(clone.opts.timeout, 600000);
   assert.ok(io.calls.some((c) => c.line === "icacls D:\\P\\IM\\SFT-Flash\\x /setowner a /T /C /Q"));
-  assert.deepEqual(io.runs, [{ name: "space.new", args: { folder: "D:\\P\\IM\\SFT-Flash\\x" } }]);
+  assert.deepEqual(io.runs, [{ name: "space.new", args: { folder: "D:\\P\\IM\\SFT-Flash\\x", machine: "" } }]);
 });
 
 test("cloneRepo reports the last line of a failed clone and opens nothing", async () => {
