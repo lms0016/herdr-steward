@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseGitStatus, agentCounts, homeLabel, sheetLeftOffset } from "../mods/steward-status/format.js";
+import { parseGitStatus, agentCounts, homeLabel, sheetLeftOffset, isLinkedWorktree } from "../mods/steward-status/format.js";
 
 test("parseGitStatus reads branch, ahead/behind and change count", () => {
   const out = [
@@ -48,4 +48,11 @@ test("sheetLeftOffset follows the left margin's visibility", () => {
   assert.equal(sheetLeftOffset(tree(false)), 8);
   assert.equal(sheetLeftOffset({ id: "root", children: [] }), 0);
   assert.equal(sheetLeftOffset(null), 0);
+});
+
+test("isLinkedWorktree: git dir differs from the common dir only in a linked worktree", () => {
+  assert.equal(isLinkedWorktree("D:/r/.git/worktrees/wt\nD:/r/.git\n"), true);
+  assert.equal(isLinkedWorktree("D:/r/.git\nD:/r/.git\n"), false);
+  assert.equal(isLinkedWorktree("D:/r/.git\r\nD:/r/.git\r\n"), false);
+  assert.equal(isLinkedWorktree(""), false);
 });

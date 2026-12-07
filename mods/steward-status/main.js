@@ -3,7 +3,7 @@
 import { View, div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { agents, appHome, checking, exec, focused, layout, spaces, theme, window } from "herdr";
-import { agentCounts, homeLabel, parseGitStatus, sheetLeftOffset } from "./format.js";
+import { agentCounts, homeLabel, isLinkedWorktree, parseGitStatus, sheetLeftOffset } from "./format.js";
 
 const POLL_MS = 5000;
 
@@ -32,8 +32,13 @@ export default class StewardStatus extends View {
     this.busy = true;
     cx.spawn(async (cx) => {
       try {
-        const r = await exec("git", ["status", "--porcelain=v2", "--branch"], { cwd: at.cwd, on: at.on, timeout: 10000 });
+        const opts = { cwd: at.cwd, on: at.on, timeout: 10000 };
+        const r = await exec("git", ["status", "--porcelain=v2", "--branch"], opts);
         this.git = r.code === 0 ? parseGitStatus(r.stdout) : null;
+        if (this.git) {
+          const d = await exec("git", ["rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir"], opts);
+          this.git.worktree = d.code === 0 && isLinkedWorktree(d.stdout);
+        }
       } catch {
         this.git = null;
       } finally {
@@ -68,7 +73,10 @@ export default class StewardStatus extends View {
       .when(Boolean(this.label), (el) => el.child(
         div().px(6).rounded(3).bg(t.blocked).text_color(t.background).font_semibold().child(this.label)))
       .when(Boolean(g), (el) => el
-        .child(item(icon("git-branch", t.muted), div().text_color(t.foreground).child(g.branch)))
+        .child(item(icon("git-branch", t.muted),
+          h_flex().items_center()
+            .when(g.worktree, (el) => el.child(div().text_color(t.accent).child("[worktree]")))
+            .child(div().text_color(t.foreground).child(g.branch))))
         .when(g.ahead > 0 || g.behind > 0, (el) => el.child(div().child(`↑${g.ahead} ↓${g.behind}`)))
         .when(!g.upstream, (el) => el.child(div().text_color(t.dim).child("no upstream")))
         .child(g.changes > 0

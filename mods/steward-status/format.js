@@ -51,3 +51,11 @@ function findNode(node, id) {
   }
   return null;
 }
+
+// `git rev-parse --path-format=absolute --git-dir --git-common-dir`: a linked
+// worktree keeps its own git dir under the main repo's .git/worktrees/, so the
+// two differ. A main checkout or a submodule prints the same path twice.
+export function isLinkedWorktree(stdout) {
+  const [gitDir, commonDir] = stdout.split(/\r?\n/).map((s) => s.trim());
+  return Boolean(gitDir && commonDir && gitDir !== commonDir);
+}
