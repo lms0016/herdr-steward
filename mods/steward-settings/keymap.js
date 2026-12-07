@@ -7,6 +7,14 @@ const EVENT_MODIFIER_KEYS = ["shift", "control", "ctrl", "alt", "platform", "cmd
 // Keys terminal programs rely on (Herdr AGENTS.md, "Keys").
 const TERMINAL_KEYS = new Set(["ctrl-c", "ctrl-d", "ctrl-l", "ctrl-r", "ctrl-w", "ctrl-a", "ctrl-e", "ctrl-u", "ctrl-k", "ctrl-z", "ctrl-["]);
 
+// Named keys a chord may end in; any other key is one printable character.
+const NAMED_KEYS = new Set([
+  "tab", "enter", "escape", "space", "backspace", "delete", "insert", "home", "end",
+  "pageup", "pagedown", "up", "down", "left", "right",
+  ...Array.from({ length: 24 }, (_, i) => `f${i + 1}`),
+]);
+const isKeyName = (k) => NAMED_KEYS.has(k) || (k.length === 1 && /\S/.test(k));
+
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const clone = (map) => structuredClone(map ?? {});
 
@@ -23,7 +31,7 @@ export function normalizeChord(text) {
     key = s.slice(at + 1);
     s = at < 0 ? "" : s.slice(0, at);
   }
-  if (!key || MODIFIERS.includes(key)) return null;
+  if (!key || !isKeyName(key)) return null;
   const held = new Set();
   for (const part of s ? s.split("-") : []) {
     if (!MODIFIERS.includes(part)) return null;
@@ -59,8 +67,9 @@ export function parseKeysFile(text) {
 const id = (section, key) => `${section}\u0000${key}`;
 
 // Rows for every binding in the file, plus the defaults that are missing and unpaired.
-// A missing default pairs with a key the defaults don't have, in the same section and
-// with the same action: the person moved that default (kind "moved").
+// A missing default pairs with another key in the same section now bound to its action:
+// the person moved that default. On a key the defaults don't have that is a "moved" row;
+// on another default key (which "Replace" allows) it is a "changed" row with `moved` set.
 export function classify(map, defaults) {
   if (map == null) {
     return { rows: defaults.map((d) => ({ section: d.section, key: d.keys, action: d.action, kind: "default" })), missing: [] };
@@ -71,7 +80,10 @@ export function classify(map, defaults) {
   const unpaired = [];
   for (const d of missing) {
     const keys = Object.keys(map[d.section] ?? {});
-    const k = keys.find((k) => !byId.has(id(d.section, k)) && !paired.has(id(d.section, k)) && same(map[d.section][k], d.action));
+    const k = keys.find((k) => {
+      const own = byId.get(id(d.section, k));
+      return !paired.has(id(d.section, k)) && same(map[d.section][k], d.action) && (!own || !same(own.action, d.action));
+    });
     if (k === undefined) unpaired.push(d);
     else paired.set(id(d.section, k), d);
   }
@@ -83,7 +95,8 @@ export function classify(map, defaults) {
       if (d) {
         rows.push(same(d.action, action)
           ? { section, key, action, kind: "default" }
-          : { section, key, action, kind: "changed", original: { key, action: d.action } });
+          : { section, key, action, kind: "changed", original: { key, action: d.action },
+              ...(p ? { moved: { key: p.keys, action: p.action } } : {}) });
       } else if (p) {
         rows.push({ section, key, action, kind: "moved", original: { key: p.keys, action: p.action } });
       } else {
@@ -134,6 +147,10 @@ export function removeKey(map, section, key) {
 // Undo a changed or moved default.
 export function restore(map, row) {
   if (row.kind === "moved") return rebind(map, row.section, row.key, row.original.key);
+  if (row.kind === "changed" && row.moved) {
+    // Put the moved default back on its own key (in place), then this key's own action.
+    return addKey(rebind(map, row.section, row.key, row.moved.key), row.section, row.key, row.original.action);
+  }
   if (row.kind === "changed") return addKey(map, row.section, row.key, row.original.action);
   return clone(map);
 }

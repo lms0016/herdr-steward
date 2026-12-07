@@ -131,7 +131,8 @@ export default class KeysPage extends View {
   render(cx) {
     const t = theme();
     const readOnly = Boolean(this.error);
-    const { rows } = classify(this.map, this.defaults);
+    // Unreadable keys.json: show no rows rather than Herdr's defaults as if they were in effect.
+    const { rows } = readOnly ? { rows: [] } : classify(this.map, this.defaults);
     const f = this.search.value().trim().toLowerCase();
     const shown = rows.filter((r) => !f || r.key.includes(f) || JSON.stringify(r.action).toLowerCase().includes(f) || describe(r.action).toLowerCase().includes(f));
     const sections = [...new Set(shown.map((r) => r.section))].sort((a, b) => ORDER(a) - ORDER(b) || a.localeCompare(b));
@@ -163,7 +164,8 @@ export default class KeysPage extends View {
               if (ev.key === "escape") { this.edit = null; cx.notify(); return; }
               if (ev.key === "enter") { this.applyEdit(cx); return; }
               const chord = chordFromEvent(ev);
-              if (chord) { this.edit.chord = chord; this.edit.confirm = false; this.keyInput.set_value(""); cx.notify(); }
+              // Clear the typed box first: if set_value fires "change", typed("") must not wipe the chord.
+              if (chord) { this.keyInput.set_value(""); this.edit.chord = chord; this.edit.confirm = false; cx.notify(); }
             })
             .child(e.chord && !bad ? e.chord : "Press a key…"))
           .child(box(this.keyInput, 220))

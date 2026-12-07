@@ -29,6 +29,30 @@ test("normalizeChord orders modifiers and lowercases", () => {
   assert.equal(normalizeChord(""), null);
 });
 
+test("normalizeChord rejects key names that can never fire", () => {
+  assert.equal(normalizeChord("ctrl+shift+t"), null);
+  assert.equal(normalizeChord("ctrl-foo"), null);
+  assert.equal(normalizeChord("ctrl-shiftt"), null);
+  assert.equal(normalizeChord("ctrl-f25"), null);
+  assert.equal(normalizeChord("ctrl-pagedown"), "ctrl-pagedown");
+  assert.equal(normalizeChord("ctrl-backspace"), "ctrl-backspace");
+  assert.equal(normalizeChord("ctrl-,"), "ctrl-,");
+  assert.equal(normalizeChord("alt-]"), "alt-]");
+  assert.equal(normalizeChord("ctrl-f24"), "ctrl-f24");
+});
+
+test("moving a default onto another default's key is not undone", () => {
+  const map = rebind(full, "global", "ctrl-shift-t", "ctrl-?"); // replaces app.help
+  const { rows, missing } = classify(map, D);
+  assert.deepEqual(missing.map((d) => d.keys), []);
+  const r = rows.find((r) => r.key === "ctrl-?");
+  assert.equal(r.kind, "changed");
+  assert.deepEqual(r.original, { key: "ctrl-?", action: "app.help" });
+  assert.deepEqual(r.moved, { key: "ctrl-shift-t", action: "tab.new" });
+  assert.deepEqual(autoFill(map, D).added, []);
+  assert.deepEqual(restore(map, r), full); // puts both keys back
+});
+
 test("chordFromEvent builds a chord and ignores bare modifiers", () => {
   assert.equal(chordFromEvent({ key: "u", modifiers: { control: true, shift: true } }), "ctrl-shift-u");
   assert.equal(chordFromEvent({ key: "F12", modifiers: { control: true } }), "ctrl-f12");
