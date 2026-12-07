@@ -1,14 +1,19 @@
 // Status line at the bottom of steward-main: which window this is (ADMIN),
 // the focused terminal's git state, and how many agents are in each state.
-// Clicking a pushed GitHub branch opens its page.
+// the repo's open GitHub issues. Clicking a pushed GitHub branch or the issue
+// count opens its page.
 import { View, div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { agents, appHome, checking, exec, focused, layout, notify, spaces, theme, window } from "herdr";
 import {
-  agentCounts, githubBranchUrl, homeLabel, isLinkedWorktree, parseGitStatus, sheetLeftOffset, upstreamRemote,
+  agentCounts, githubBranchUrl, homeLabel, isLinkedWorktree, issueLabel, parseGitStatus, parseIssueCount,
+  sheetLeftOffset, upstreamRemote,
 } from "./format.js";
+import { parseRemote, pwshArgs } from "./github.js";
 
 const POLL_MS = 5000;
+// Issue counts come from the GitHub API: ask at most once a minute per repo.
+const ISSUES_MS = 60_000;
 
 // How to hand a URL to the person's browser. On Windows, explorer.exe passes it
 // to the already-running desktop shell, so the browser does not inherit the
@@ -21,6 +26,8 @@ export default class StewardStatus extends View {
     this.git = null;    // parsed git status of this.cwd, null when not a repo
     this.cwd = null;    // the cwd this.git belongs to
     this.busy = false;
+    this.issues = null; // { slug, count, at } for the focused repo; count null when gh failed
+    this.issuesBusy = false;
     if (checking()) return;
     cx.timer.every(POLL_MS, (cx) => {
       if (window()?.visible) this.refresh(cx);
@@ -51,6 +58,9 @@ export default class StewardStatus extends View {
             const u = await exec("git", ["remote", "get-url", remote], opts);
             this.git.url = u.code === 0 ? githubBranchUrl(u.stdout, this.git.upstream) : null;
           }
+          const o = await exec("git", ["remote", "get-url", "origin"], opts);
+          this.git.repo = o.code === 0 ? parseRemote(o.stdout) : null;
+          this.refreshIssues(cx, this.git.repo);
         }
       } catch {
         this.git = null;
@@ -58,6 +68,26 @@ export default class StewardStatus extends View {
         this.cwd = at.cwd;
         this.busy = false;
       }
+      cx.notify();
+    });
+  }
+
+  refreshIssues(cx, repo) {
+    if (!repo || this.issuesBusy) return;
+    const fresh = this.issues?.slug === repo.slug && Date.now() - this.issues.at < ISSUES_MS;
+    if (fresh) return;
+    this.issuesBusy = true;
+    cx.spawn(async (cx) => {
+      let count = null;
+      try {
+        const r = await exec("pwsh", pwshArgs(repo.account, ["repo", "view", repo.slug, "--json", "issues"]), { timeout: 30000 });
+        if (r.code === 0) count = parseIssueCount(r.stdout);
+      } catch {
+        // count stays null: shown as "issues ?"
+      } finally {
+        this.issuesBusy = false;
+      }
+      this.issues = { slug: repo.slug, count, at: Date.now() };
       cx.notify();
     });
   }
@@ -86,6 +116,8 @@ export default class StewardStatus extends View {
     const icon = (name, color) => svg(`mods/workspace-chrome/${name}.svg`).size(13).text_color(color);
     const item = (...kids) => h_flex().gap(5).items_center().children(kids);
     const g = this.git;
+    // Only the focused repo's count: a stale one from the previous repo would mislead.
+    const issues = g?.repo && this.issues?.slug === g.repo.slug ? this.issues : null;
     const n = agentCounts(agents());
     const dot = (color, count, word) =>
       item(div().size(7).rounded(4).bg(color), div().child(`${count} ${word}`));
@@ -109,7 +141,13 @@ export default class StewardStatus extends View {
         .when(!g.upstream, (el) => el.child(div().text_color(t.dim).child("no upstream")))
         .child(g.changes > 0
           ? item(icon("square-pen", t.done), div().text_color(t.done).child(`${g.changes} changed`))
-          : div().text_color(t.dim).child("clean")))
+          : div().text_color(t.dim).child("clean"))
+        .when(Boolean(issues), (el) => el.child(
+          h_flex().id("issues").items_center().gap(5).px(3).rounded(3).cursor_pointer()
+            .hover((s) => s.bg(t.hover))
+            .on_click((_e, cx) => this.openUrl(`https://github.com/${issues.slug}/issues`, cx))
+            .child(icon("circle-check", issues.count ? t.foreground : t.dim))
+            .child(div().text_color(issues.count ? t.foreground : t.dim).child(issueLabel(issues.count))))))
       .child(div().flex_1())
       .when(n.blocked > 0, (el) => el.child(dot(t.blocked, n.blocked, "blocked")))
       .when(n.working > 0, (el) => el.child(dot(t.working, n.working, "working")))
