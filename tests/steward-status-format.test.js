@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseGitStatus, agentCounts, homeLabel, sheetLeftOffset, isLinkedWorktree, githubBranchUrl } from "../mods/steward-status/format.js";
+import { parseGitStatus, agentCounts, homeLabel, sheetLeftOffset, isLinkedWorktree, githubBranchUrl, parseIssueCount, issueLabel } from "../mods/steward-status/format.js";
 
 test("parseGitStatus reads branch, ahead/behind and change count", () => {
   const out = [
@@ -83,4 +83,18 @@ test("githubBranchUrl is null for other hosts and missing input", () => {
   assert.equal(githubBranchUrl("git@192.168.4.10:team/repo.git", "origin/main"), null);
   assert.equal(githubBranchUrl("", "origin/main"), null);
   assert.equal(githubBranchUrl("git@github.com:a/b.git", null), null);
+});
+
+test("parseIssueCount reads totalCount from gh repo view", () => {
+  assert.equal(parseIssueCount('{"issues":{"totalCount":3},"nameWithOwner":"a/b"}'), 3);
+  assert.equal(parseIssueCount('{"issues":{"totalCount":0}}'), 0);
+  assert.equal(parseIssueCount("not json"), null);
+  assert.equal(parseIssueCount('{"nameWithOwner":"a/b"}'), null);
+});
+
+test("issueLabel words the count", () => {
+  assert.equal(issueLabel(0), "no open issues");
+  assert.equal(issueLabel(1), "1 open issue");
+  assert.equal(issueLabel(12), "12 open issues");
+  assert.equal(issueLabel(null), "issues ?");
 });

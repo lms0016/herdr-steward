@@ -79,3 +79,20 @@ export function githubBranchUrl(remoteUrl, upstream) {
   const path = branch.split("/").map(encodeURIComponent).join("/");
   return `https://github.com/${m[2]}/${m[3]}/tree/${path}`;
 }
+
+// `gh repo view --json issues`: issues.totalCount counts open issues only.
+export function parseIssueCount(stdout) {
+  try {
+    const n = JSON.parse(stdout)?.issues?.totalCount;
+    return Number.isInteger(n) ? n : null;
+  } catch {
+    return null;
+  }
+}
+
+// null: gh could not read the repo.
+export function issueLabel(count) {
+  if (count === null) return "issues ?";
+  if (count === 0) return "no open issues";
+  return `${count} open issue${count === 1 ? "" : "s"}`;
+}
