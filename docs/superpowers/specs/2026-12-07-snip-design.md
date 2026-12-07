@@ -59,15 +59,14 @@ Claude Code 收到圖片路徑會當成圖片附上。
   - `screencapture -i -s <檔>` 從背景 shell 執行時**立刻結束、結束碼 0、沒有檔案**，
     沒有出現框選畫面。結束碼和「使用者按 Esc」看起來可能一樣，只能靠有沒有檔案判斷。
   - 更正：先前寫「沒權限時不報錯也不產生檔案」是誤判，當時的失敗原因未查明。
-- **未驗，實作的第一步就驗**：
-  1. 從 Herdr 的 `exec` 執行 `screencapture -i -s` 會不會出現框選畫面
-     （上面背景 shell 不會）。不會的話，試 `open -a Screenshot` 之類從 GUI 啟動的方式，
-     做不到就回來討論，不自行換做法。
-  2. 按 Esc 時的結束碼與檔案；能不能和「沒權限」區分開。區分不開時，
-     沒拿到檔案就跳一則輕量提示（不是錯誤），提示裡帶權限設定的位置。
-  3. mod 用 `mod.open` 開啟（開出 overlay）時，`focused()` 是否仍回傳原本的 terminal。
-     不是的話，改成 layout 裡常駐的 mod 收 `snip.capture` 指令，回來討論再改。
-  4. Windows 叫出剪取工具框選的方式（`SnippingTool.exe /clip`、`ms-screenclip:` 等）
+- 驗過（2026-12-07，從 Herdr macOS 版以 `mod.open` 觸發，使用者操作）：
+  - `exec` 執行 `screencapture -i -s` **會出現框選畫面**（和背景 shell 不同）。
+  - `mod.open` 開出 overlay 後，`focused().terminal` 仍是原本的 terminal（`t18`）。
+  - 框選完成：結束碼 0、有檔案。按 Esc：**結束碼 1**、沒有檔案。
+  - 判斷：有檔案 → 成功；結束碼 1 → 取消（安靜）；結束碼 0 卻沒檔案或其他結束碼 → 失敗，
+    通知帶螢幕錄製權限的位置。未出現權限詢問（Herdr 已有或不需要），沒權限的實際表現未驗。
+- **未驗**：
+  1. Windows 叫出剪取工具框選的方式（`SnippingTool.exe /clip`、`ms-screenclip:` 等）
      哪個在使用者的 Windows 上可用，以及取消時怎麼判斷（等到逾時才算取消太久，要找更早的訊號）。
      這部分由使用者在 Windows 上實跑，回報時附可直接貼上的指令。
 - 執行的程式只有：macOS `screencapture`、Windows `powershell.exe` 與剪取工具。不連網、
