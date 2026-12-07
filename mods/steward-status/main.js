@@ -1,11 +1,19 @@
 // Status line at the bottom of steward-main: which window this is (ADMIN),
 // the focused terminal's git state, and how many agents are in each state.
+// Clicking a pushed GitHub branch opens its page.
 import { View, div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { agents, appHome, checking, exec, focused, layout, spaces, theme, window } from "herdr";
-import { agentCounts, homeLabel, isLinkedWorktree, parseGitStatus, sheetLeftOffset } from "./format.js";
+import { agents, appHome, checking, exec, focused, layout, notify, spaces, theme, window } from "herdr";
+import {
+  agentCounts, githubBranchUrl, homeLabel, isLinkedWorktree, parseGitStatus, sheetLeftOffset, upstreamRemote,
+} from "./format.js";
 
 const POLL_MS = 5000;
+
+// How to hand a URL to the person's browser. On Windows, explorer.exe passes it
+// to the already-running desktop shell, so the browser does not inherit the
+// Admin window's elevation.
+const OPENERS = { windows: "explorer.exe", macos: "open", linux: "xdg-open" };
 
 export default class StewardStatus extends View {
   init(_props, cx) {
@@ -38,6 +46,11 @@ export default class StewardStatus extends View {
         if (this.git) {
           const d = await exec("git", ["rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir"], opts);
           this.git.worktree = d.code === 0 && isLinkedWorktree(d.stdout);
+          const remote = upstreamRemote(this.git.upstream);
+          if (remote) {
+            const u = await exec("git", ["remote", "get-url", remote], opts);
+            this.git.url = u.code === 0 ? githubBranchUrl(u.stdout, this.git.upstream) : null;
+          }
         }
       } catch {
         this.git = null;
@@ -46,6 +59,19 @@ export default class StewardStatus extends View {
         this.busy = false;
       }
       cx.notify();
+    });
+  }
+
+  openUrl(url, cx) {
+    const opener = OPENERS[window()?.platform];
+    if (!opener) return;
+    cx.spawn(async () => {
+      try {
+        // explorer.exe exits 1 even when it opened the page, so only a failure to start counts.
+        await exec(opener, [url]);
+      } catch (e) {
+        notify({ title: "Could not open the branch page", body: String(e?.message ?? e), level: "error" });
+      }
     });
   }
 
@@ -74,9 +100,11 @@ export default class StewardStatus extends View {
         div().px(6).rounded(3).bg(t.blocked).text_color(t.background).font_semibold().child(this.label)))
       .when(Boolean(g), (el) => el
         .child(item(icon("git-branch", t.muted),
-          h_flex().items_center()
+          h_flex().id("branch").items_center().px(3).rounded(3)
             .when(g.worktree, (el) => el.child(div().text_color(t.accent).child("[worktree]")))
-            .child(div().text_color(t.foreground).child(g.branch))))
+            .child(div().text_color(t.foreground).child(g.branch))
+            .when(Boolean(g.url), (el) => el.cursor_pointer().hover((s) => s.bg(t.hover))
+              .on_click((_e, cx) => this.openUrl(g.url, cx)))))
         .when(g.ahead > 0 || g.behind > 0, (el) => el.child(div().child(`↑${g.ahead} ↓${g.behind}`)))
         .when(!g.upstream, (el) => el.child(div().text_color(t.dim).child("no upstream")))
         .child(g.changes > 0

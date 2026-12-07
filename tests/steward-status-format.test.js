@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseGitStatus, agentCounts, homeLabel, sheetLeftOffset, isLinkedWorktree } from "../mods/steward-status/format.js";
+import { parseGitStatus, agentCounts, homeLabel, sheetLeftOffset, isLinkedWorktree, githubBranchUrl } from "../mods/steward-status/format.js";
 
 test("parseGitStatus reads branch, ahead/behind and change count", () => {
   const out = [
@@ -12,12 +12,12 @@ test("parseGitStatus reads branch, ahead/behind and change count", () => {
     "? new.txt",
     "",
   ].join("\n");
-  assert.deepEqual(parseGitStatus(out), { branch: "status-line", ahead: 2, behind: 1, changes: 2, upstream: true });
+  assert.deepEqual(parseGitStatus(out), { branch: "status-line", ahead: 2, behind: 1, changes: 2, upstream: "origin/status-line" });
 });
 
 test("parseGitStatus handles no upstream and a clean tree", () => {
   const out = "# branch.oid abc\n# branch.head main\n";
-  assert.deepEqual(parseGitStatus(out), { branch: "main", ahead: 0, behind: 0, changes: 0, upstream: false });
+  assert.deepEqual(parseGitStatus(out), { branch: "main", ahead: 0, behind: 0, changes: 0, upstream: null });
 });
 
 test("parseGitStatus shows a detached head as its short oid", () => {
@@ -55,4 +55,32 @@ test("isLinkedWorktree: git dir differs from the common dir only in a linked wor
   assert.equal(isLinkedWorktree("D:/r/.git\nD:/r/.git\n"), false);
   assert.equal(isLinkedWorktree("D:/r/.git\r\nD:/r/.git\r\n"), false);
   assert.equal(isLinkedWorktree(""), false);
+});
+
+test("parseGitStatus drops an upstream whose remote branch is gone", () => {
+  // git prints branch.upstream but no branch.ab once the remote branch is deleted.
+  const out = ["# branch.head feat/x", "# branch.upstream origin/feat/x", ""].join("\n");
+  assert.equal(parseGitStatus(out).upstream, null);
+});
+
+test("githubBranchUrl builds the tree page from the upstream's remote", () => {
+  const url = "https://github.com/lms0016/herdr-steward/tree/feat/status-line";
+  assert.equal(githubBranchUrl("git@github.com:lms0016/herdr-steward.git", "origin/feat/status-line"), url);
+  assert.equal(githubBranchUrl("https://github.com/lms0016/herdr-steward.git", "origin/feat/status-line"), url);
+  assert.equal(githubBranchUrl("https://github.com/lms0016/herdr-steward", "origin/feat/status-line"), url);
+  assert.equal(githubBranchUrl("ssh://git@github.com/lms0016/herdr-steward.git", "origin/feat/status-line"), url);
+});
+
+test("githubBranchUrl accepts ssh host aliases for GitHub", () => {
+  assert.equal(githubBranchUrl("github-im:Org/repo.git", "origin/develop"), "https://github.com/Org/repo/tree/develop");
+});
+
+test("githubBranchUrl encodes odd characters but keeps the slashes", () => {
+  assert.equal(githubBranchUrl("git@github.com:a/b.git", "origin/fix/a#b"), "https://github.com/a/b/tree/fix/a%23b");
+});
+
+test("githubBranchUrl is null for other hosts and missing input", () => {
+  assert.equal(githubBranchUrl("git@192.168.4.10:team/repo.git", "origin/main"), null);
+  assert.equal(githubBranchUrl("", "origin/main"), null);
+  assert.equal(githubBranchUrl("git@github.com:a/b.git", null), null);
 });
