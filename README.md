@@ -33,6 +33,7 @@ bash scripts/deploy.sh
 | `mods/steward-settings/` | 自己的設定頁（狀態列齒輪或 `ctrl-shift-p` 搜「Steward settings」）。Keys 頁列出 `keys.json`，標示預設／自己加的／改過的，可改鍵、新增、還原、刪除，打開時自動補回缺少的預設鍵；內建設定從頁面左下「Herdr settings →」進去 |
 | `scripts/dump-default-keys.ps1`、`scripts/dump-default-keys.sh` | Herdr 升級後在各平台各跑一次並提交：更新 `mods/steward-settings/default-keys.<windows\|macos>.json`（各平台的預設快捷鍵快照，兩邊的鍵不同）。版本或平台對不上、或沒有當前平台的快照時，Keys 頁會提示且不自動補鍵 |
 | `mods/pinpoint/` | 在 Herdr 視窗上點一下，把位置與截圖交給 agent（見下方） |
+| `mods/snip/` | 框一塊螢幕，圖片路徑直接貼進正在用的 agent（見下方） |
 | `mods/issue-start/` | 列出當下 Space 那個 repo 的 GitHub issue，選一個就建好 worktree 並請 agent 分析（見下方） |
 | `mods/steward-side/` | 側邊欄：內建 `sheet-side` 0.1.20 的複製版，只改了本機的 `+` 改開 `repo-open`（見下方） |
 | `mods/repo-open/` | 按 Spaces 的 `+` 開的選單：列出兩個 GitHub 帳號的 repo，開已 clone 的、clone 沒有的、開任意資料夾（見下方） |
@@ -78,6 +79,32 @@ bash scripts/deploy.sh
   但**畫面與截圖都會變暗**。不分辨 overlay 類型，所以歡迎頁這類開著時也會變暗。
 - 截圖存在 home 的 `data/pinpoint/`，會一直累積，要自己清。
 - 只在 Windows 驗過。
+
+## snip
+
+想讓 agent 看螢幕上的某一塊（Herdr 裡、瀏覽器、其他程式都行）時用。
+
+1. 先點一下要問的那個 agent 的 terminal，再按快捷鍵（見下方），
+   或執行 `herdr-app do mod.open --name snip`。
+2. 出現系統的框選畫面，拖一個框。按 Esc 取消，什麼都不做。
+3. 圖片路徑會貼進剛剛那個 terminal 的輸入框，**不會送出**；接著打問題再按 Enter。
+   Claude Code 會把路徑認成圖片。剪貼簿原本的文字會放回去。
+
+### 快捷鍵
+
+和 pinpoint 一樣，自己加到 home 的 `keys.json` 的 `global` 區段：
+
+```json
+"cmd-shift-s": "mod.open:snip"
+```
+
+### 已知限制
+
+- macOS 要允許 Herdr 螢幕錄製（系統設定 → 隱私權與安全性 → 螢幕錄製）。
+  沒有權限時可能**按了沒反應、也沒提示**：取消和沒權限分不出來，所以兩者都安靜結束。
+- 只支援這台機器上的 terminal，別台機器的會提示並停下。
+- 截圖存在 home 的 `data/snip/`，會一直累積，要自己清。
+- 目前只在 macOS 驗過；Windows 尚未實作。
 
 ## issue-start
 
