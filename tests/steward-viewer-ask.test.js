@@ -16,7 +16,7 @@ test("locationOf writes one line with a trailing space", () => {
 });
 
 test("samePath and isInside normalize separators and trailing slashes", () => {
-  assert.equal(samePath("C:\\r\\", "c:/r", "win32"), true);
+  assert.equal(samePath("C:\\r\\", "c:/r", "windows"), true);
   assert.equal(samePath("/R", "/r", "linux"), false);
   assert.equal(isInside("/r/a/b", "/r/a/", "linux"), true);
   assert.equal(isInside("/r/a", "/r/a", "linux"), true);
@@ -48,13 +48,13 @@ test("pickAgent ignores agents outside the git root, e.g. in home", () => {
   assert.equal(pickAgent("/home/u/r/a.md", "/home/u/r", c, "linux"), null);
 });
 
-test("pickAgent matches across letter case on darwin and win32", () => {
+test("pickAgent matches across letter case on macos and windows", () => {
   const mac = one("t1", "/Users/a/projects/r");
   assert.equal(
-    pickAgent("/Users/a/Projects/r/a.md", "/Users/a/Projects/r", mac, "darwin"),
+    pickAgent("/Users/a/Projects/r/a.md", "/Users/a/Projects/r", mac, "macos"),
     "t1");
   const win = one("t2", "C:\\r\\");
-  assert.equal(pickAgent("C:\\R\\a.md", "c:/r", win, "win32"), "t2");
+  assert.equal(pickAgent("C:\\R\\a.md", "c:/r", win, "windows"), "t2");
   assert.equal(pickAgent("/R/a.md", "/R", one("t3", "/r"), "linux"), null);
 });
 

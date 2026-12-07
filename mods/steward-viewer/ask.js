@@ -35,7 +35,7 @@ export function locationOf(file, text, start, end) {
 function norm(p, platform) {
   let s = String(p ?? "").replace(/\\/g, "/");
   while (s.length > 1 && s.endsWith("/")) s = s.slice(0, -1);
-  return platform === "darwin" || platform === "win32" ? s.toLowerCase() : s;
+  return platform === "macos" || platform === "windows" ? s.toLowerCase() : s;
 }
 
 export function samePath(a, b, platform) {
