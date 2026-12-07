@@ -83,12 +83,14 @@ scripts/dump-default-keys.ps1   regenerates default-keys.json (see below)
 tests/steward-settings-keymap.test.js
 ```
 
-`keymap.js` 是純函式，不 import `herdr`，才能用 `node --test` 測（沿用 `steward-status/format.js` 的做法）。
+`keymap.js` 是純函式，不 import `herdr`，才能用 `node --test` 測
+（沿用 `steward-status/format.js` 的做法）。
 
 ### 預設快照
 
 - `scripts/dump-default-keys.ps1`：用上面驗證過的方法（暫存空 home ＋ `herdr-app check`）
-  產生 `default-keys.json`，內容是 `{ "herdr": "0.1.20", "keys": [ {section, keys, action}, … ] }`。
+  產生 `default-keys.json`，內容是
+  `{ "herdr": "0.1.20", "keys": [ {section, keys, action}, … ] }`。
   Herdr 升級後由我跑一次並提交。
 - 快照**排除** `ctrl-alt-shift-escape` → `app.reset`：Herdr `AGENTS.md` 說它永遠有效、
   不能重綁，是寫死的逃生鍵，不是 `keys.json` 的綁定。否則它會被當成「缺少」寫進檔案。
