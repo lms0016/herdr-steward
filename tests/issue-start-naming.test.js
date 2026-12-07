@@ -1,0 +1,48 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { branchName, folderName, issueOfBranch, parseRemote, pwshArgs, firstMessage, parseWorktrees } from "../mods/issue-start/naming.js";
+
+test("branchName maps labels in priority order", () => {
+  assert.equal(branchName({ number: 2, title: "Verify scripts/deploy.sh on a real Mac", labels: [{ name: "documentation" }, { name: "blocked" }] }),
+    "docs/2-verify-scripts-deploy-sh-on-a-real-mac");
+  assert.equal(branchName({ number: 7, title: "X", labels: [{ name: "enhancement" }, { name: "bug" }] }), "fix/7-x");
+  assert.equal(branchName({ number: 8, title: "Add thing", labels: [] }), "chore/8-add-thing");
+});
+test("branchName falls back when the title has no ascii", () => {
+  assert.equal(branchName({ number: 3, title: "修正中文標題", labels: [{ name: "bug" }] }), "fix/issue-3");
+});
+test("folderName matches the shipped worktree mod", () => {
+  assert.equal(folderName("docs/2-verify-deploy"), "docs-2-verify-deploy");
+  assert.equal(folderName("fix/issue-3"), "fix-issue-3");
+});
+test("issueOfBranch recognises all three shapes", () => {
+  assert.equal(issueOfBranch("feat/12-add-x"), 12);
+  assert.equal(issueOfBranch("fix/issue-12"), 12);
+  assert.equal(issueOfBranch("issue-12"), 12);
+  assert.equal(issueOfBranch("feat/add-12"), null);
+  assert.equal(issueOfBranch("develop"), null);
+});
+test("parseRemote maps owners and the github-im alias", () => {
+  assert.deepEqual(parseRemote("git@github.com:lms0016/herdr-steward.git"), { account: "lms0016", slug: "lms0016/herdr-steward" });
+  assert.deepEqual(parseRemote("https://github.com/Intelligent-Memory-Limited/x.git"), { account: "IM-AlanLin", slug: "Intelligent-Memory-Limited/x" });
+  assert.deepEqual(parseRemote("git@github-im:Intelligent-Memory-Limited/x.git"), { account: "IM-AlanLin", slug: "Intelligent-Memory-Limited/x" });
+  assert.deepEqual(parseRemote("ssh://git@github.com/lms0016/x"), { account: "lms0016", slug: "lms0016/x" });
+  assert.equal(parseRemote("http://192.168.4.10/group/x.git"), null);
+  assert.equal(parseRemote("git@github.com:someone-else/x.git"), null);
+});
+test("pwshArgs fetches the token inside the shell and quotes every argument", () => {
+  const [a, b, script] = pwshArgs("lms0016", ["issue", "list", "--search", "it's $x; rm"]);
+  assert.deepEqual([a, b], ["-NoProfile", "-Command"]);
+  assert.equal(script, "$env:GH_TOKEN = gh auth token -u 'lms0016'; & gh 'issue' 'list' '--search' 'it''s $x; rm'; exit $LASTEXITCODE");
+});
+test("firstMessage is the fixed sentence", () => {
+  assert.equal(firstMessage(5), "分析 issue #5：先讀 issue 內容和相關程式碼，提出做法，先不要動手改。");
+});
+test("parseWorktrees reads porcelain blocks", () => {
+  const out = "worktree D:/r\nHEAD 1\nbranch refs/heads/develop\n\nworktree C:\\w\\r\\fix-issue-3\nHEAD 2\nbranch refs/heads/fix/issue-3\n\nworktree C:/w/d\nHEAD 3\ndetached\n";
+  assert.deepEqual(parseWorktrees(out), [
+    { path: "D:/r", branch: "develop" },
+    { path: "C:/w/r/fix-issue-3", branch: "fix/issue-3" },
+    { path: "C:/w/d", branch: null },
+  ]);
+});
