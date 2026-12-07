@@ -1,0 +1,8 @@
+{
+  "place": "none",
+  "title": "Steward settings",
+  "overlay": { "kind": "dialog", "width": 860, "height": 0.8 },
+  "palette": [
+    { "title": "Steward settings", "command": "mod.open", "args": { "name": "steward-settings" }, "words": "settings keys shortcuts keybinds" }
+  ]
+}
