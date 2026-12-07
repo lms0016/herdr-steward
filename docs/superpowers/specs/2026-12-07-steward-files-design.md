@@ -18,8 +18,10 @@
 - 檔案列按右鍵 → `openOverlay({ mod: "steward-files", kind: "popup", props: { menu } })`，
   popup 預設開在滑鼠位置、點旁邊自動關。選單由同一個 mod 畫（`props().menu` 存在時），
   因為 mod 不能 import 別的資料夾。
-- **Open in center**：`tab.new { space, name, mod: "file-viewer", props: { file, on } }`，用 Herdr 內建的
-  `file-viewer`（Markdown 排版、Source 切換）。同一個 Space 已開著同一個檔案就切過去，不重開；
+- **Open in center**：`tab.new { space, name, mod: "steward-viewer", props: { file, on } }`。
+  `steward-viewer` 是這次新寫的唯讀檢視器：Markdown 排版（右上 Source 切原文）、其他檔案用唯讀 Editor 語法高亮、
+  每 5 秒重讀。⚠️ 初版誤以為 `file-viewer` 是 Herdr 內建而直接用它，實際上那是 11-04 舊版留在 Mac home 的 mod
+  （`installed.json` 沒有它），使用者裁決「全部重來、不沿用舊程式」，所以重寫。同一個 Space 已開著同一個檔案就切過去，不重開；
   `run` 不回傳 tab id，所以用 `shared` 記「Space/分頁名 → 檔案」對應，分頁名重複時加上「(2)」
   （概念借自 11-04 的舊版 `my-files/open-tab.js`，程式重寫）。
 - **Copy path**：完整路徑寫進剪貼簿（`cx.write_to_clipboard`）。

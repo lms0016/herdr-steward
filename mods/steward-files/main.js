@@ -299,7 +299,7 @@ export default class Files extends View {
         const r = viewerTab(tabs, shared(VIEWERS) ?? {}, space, JSON.stringify([on, file]), name);
         setShared(VIEWERS, r.known);
         if (r.select) run("tab.select", { id: r.select });
-        else run("tab.new", { space, name: r.create, mod: "file-viewer", props: { file, on } });
+        else run("tab.new", { space, name: r.create, mod: "steward-viewer", props: { file, on } });
         done();
         return;
       }
