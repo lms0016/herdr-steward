@@ -245,3 +245,20 @@ test("removeRow and pruneRepo on real worktrees keep branches and refuse unmerge
     rmSync(f.base, { recursive: true, force: true });
   }
 });
+
+// A repo that hides untracked files from `git status` must not hide them from the check.
+test("checkRow sees untracked and ignored files even with status.showUntrackedFiles=no", { skip: process.platform === "win32" }, async () => {
+  const f = fixture();
+  try {
+    f.g(f.repo, "config", "status.showUntrackedFiles", "no");
+    const merged = join(f.wts, "wt-merged");
+    writeFileSync(join(merged, "only-here.txt"), "x");
+    const io = realIo(f.root);
+    const row = (await listWorktrees(io, f.repo)).find((w) => basename(w.path) === "wt-merged");
+    assert.deepEqual((await checkRow(io, row)).reasons, ["Uncommitted changes: only-here.txt"]);
+    const sdd = (await listWorktrees(io, f.repo)).find((w) => basename(w.path) === "wt-sdd");
+    assert.match((await checkRow(io, sdd)).reasons[0], /^Ignored files: \.superpowers\//);
+  } finally {
+    rmSync(f.base, { recursive: true, force: true });
+  }
+});

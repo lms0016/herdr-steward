@@ -147,7 +147,10 @@ async function projectDirs(io, top) {
 
 // Uncommitted changes and ignored files that aren't build output, in one checkout.
 async function localState(io, top) {
-  const s = await git(io, top, ["status", "--porcelain=v1", "-z", "--ignored"]);
+  // --untracked-files=normal overrides a repo's status.showUntrackedFiles=no, which would hide
+  // untracked and ignored files alike and make a worktree with files only there look clean.
+  // No optional locks and no fsmonitor, as in Herdr's worktree mod: this only reads.
+  const s = await git(io, top, ["--no-optional-locks", "-c", "core.fsmonitor=false", "status", "--porcelain=v1", "-z", "--ignored", "--untracked-files=normal"]);
   if (!s.ok) throw new Error(s.error);
   const { changes, ignored } = parseStatus(s.out);
   const blockers = ignored.length ? ignoredBlockers(ignored, await projectDirs(io, top)) : [];
