@@ -1,4 +1,5 @@
-# Regenerates mods\steward-settings\default-keys.json: Herdr's default key bindings.
+# Regenerates mods\steward-settings\default-keys.windows.json: Herdr's default key bindings on Windows
+# (macOS: dump-default-keys.sh).
 # Run it after every Herdr upgrade and commit the result.
 #
 # How: in an empty temporary home (no keys.json) Herdr's keys() returns its defaults.
@@ -8,7 +9,7 @@
 $ErrorActionPreference = "Stop"
 
 $RepoDir = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
-$Target = Join-Path $RepoDir "mods\steward-settings\default-keys.json"
+$Target = Join-Path $RepoDir "mods\steward-settings\default-keys.windows.json"
 $TempHome = Join-Path ([IO.Path]::GetTempPath()) ("herdr-default-keys-" + [Guid]::NewGuid().ToString("N"))
 $ModDir = Join-Path $TempHome "mods\dump"
 $PreviousHome = $env:HERDR_APP_HOME
@@ -37,7 +38,7 @@ export default class Dump extends View {
     $keys = @($dump.keys | Where-Object { $_.keys -ne "ctrl-alt-shift-escape" })
 
     # Write through node so the JSON matches what the mod's serializer produces.
-    $payload = [ordered]@{ herdr = $version; keys = $keys } | ConvertTo-Json -Depth 10 -Compress
+    $payload = [ordered]@{ herdr = $version; platform = "windows"; keys = $keys } | ConvertTo-Json -Depth 10 -Compress
     $payload | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>require('fs').writeFileSync(process.argv[1],JSON.stringify(JSON.parse(s),null,2)+'\n'))" $Target
     if ($LASTEXITCODE -ne 0) { throw "writing $Target failed" }
     Write-Host "Wrote $($keys.Count) default keys for Herdr $version to $Target"
