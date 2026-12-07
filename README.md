@@ -34,6 +34,8 @@ bash scripts/deploy.sh
 | `scripts/dump-default-keys.ps1` | Herdr 升級後跑一次並提交：更新 `mods/steward-settings/default-keys.json`（預設快捷鍵快照）。版本對不上時 Keys 頁會提示且不自動補鍵 |
 | `mods/pinpoint/` | 在 Herdr 視窗上點一下，把位置與截圖交給 agent（見下方） |
 | `mods/issue-start/` | 列出當下 Space 那個 repo 的 GitHub issue，選一個就建好 worktree 並請 agent 分析（見下方） |
+| `mods/steward-side/` | 側邊欄：內建 `sheet-side` 0.1.20 的複製版，只改了本機的 `+` 改開 `repo-open`（見下方） |
+| `mods/repo-open/` | 按 Spaces 的 `+` 開的選單：列出兩個 GitHub 帳號的 repo，開已 clone 的、clone 沒有的、開任意資料夾（見下方） |
 | `tests/` | 不需要 Herdr 就能跑的測試：`node --test tests/*.test.js` |
 
 之前的 `file-viewer`、`diff-viewer` 與 Files、Changes、`main` 的複製版已在 2026-12-07 移除，
@@ -109,7 +111,38 @@ bash scripts/deploy.sh
 - 只支援這台電腦上的 Space。
 - 只在 Windows 驗過。
 
+## repo-open
+
+按側邊欄 Spaces 旁的 `+`、「This computer」那列的 `+`，或指令面板的「Open a repo as a space」：
+
+- 列出 `lms0016` 與 `IM-AlanLin` 看得到的所有 GitHub repo（自己的、組織的、協作的），已 clone 的排前面，
+  右邊顯示它在 `D:\Projects` 底下的哪裡；沒 clone 的顯示最近 push。
+- 點已 clone 的：已經有 Space 開在那裡就切過去，否則開新 Space。
+- 點沒 clone 的：出現「Clone … to …」，按 Clone 後開 Space。位置依擁有者決定：
+
+  | 擁有者 | 位置 | 網址 |
+  | --- | --- | --- |
+  | `Intelligent-Memory-Limited`、`IM-AlanLin` | `D:\Projects\IM\<組>\<名稱>`，先點組 | `git@github-im:…` |
+  | `IMSDSTC` | `D:\Projects\SDSTC\<名稱>` | `git@github.com:…` |
+  | 其他 | `D:\Projects\SideProjects\<名稱>` | `git@github.com:…` |
+
+  組是 `D:\Projects\IM\` 底下現有的資料夾（不含 `Gitlab`、`Mail` 和點開頭的）。
+  clone 完把資料夾擁有者改成自己，免得一般權限的 git 報 dubious ownership。
+- 「Open a folder…」選任意資料夾開 Space；「New empty space」就是原本的 `+`。
+
+`D:\Projects` 不存在時改用 `~\Projects`。已 clone 的判斷是掃根目錄下三層內的 `.git` 資料夾，
+結果快取起來，下次打開先顯示快取再重掃。
+
+### 已知限制
+
+- 只做這台電腦；遠端機器那列的 `+` 維持原本的新 Space。
+- 只在 Windows 驗過。
+
 ## 修改內建 mod 或 layout
 
 先用 `herdr-app do mod.clone`（或 `layout.clone`）產生複製版，把**未修改的**副本放進 repo
 當第一個 commit，再開始改。之後要合併官方修正時，拿這個 commit 和新的 clone 比對。
+
+`steward-side` 的基準 commit 是 `chore(steward-side): clone sheet-side 0.1.20 unmodified`。
+Herdr 升級後要合併：重新 `mod.clone` 一份新的 `sheet-side`，和基準 commit 比出官方改了什麼，
+套到 `mods/steward-side/`，再提交一個新的未修改基準方便下次比對。
