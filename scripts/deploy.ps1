@@ -72,12 +72,12 @@ Write-Step "Deploying mods and layout to $AppHome..."
 
 foreach ($folder in "mods", "layouts") {
     $root = Join-Path $SourceDir $folder
+    # The repo may hold no mods or no layouts yet; git does not keep empty folders.
+    if (-not (Test-Path $root)) { continue }
     Get-ChildItem $root -Recurse -File | ForEach-Object {
         $relative = [IO.Path]::GetRelativePath($SourceDir, $_.FullName)
         Copy-WithBackup $_.FullName (Join-Path $AppHome $relative) $relative
     }
 }
 
-Write-Host ""
-Write-Host "Next steps:" -ForegroundColor Yellow
-Write-Host "  Open Herdr Admin, then press Ctrl+Shift+L until the My Main layout shows."
+Write-Success "Herdr mods and layouts are up to date"
