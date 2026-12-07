@@ -58,12 +58,19 @@ if ! is_herdr_installed; then
     exit 0
 fi
 
-info "Deploying mods and layout to $APP_HOME..."
+info "Deploying mods and layouts to $APP_HOME..."
 
-# Process substitution rather than a pipe, so `set -e` still stops on a failed copy.
-while IFS= read -r -d '' file; do
-    copy_with_backup "${file#"$SOURCE_DIR"/}"
-done < <(find "$SOURCE_DIR/mods" "$SOURCE_DIR/layouts" -type f -print0)
+# The repo may hold no mods or no layouts yet; git does not keep empty folders.
+roots=()
+for folder in mods layouts; do
+    if [ -d "$SOURCE_DIR/$folder" ]; then roots+=("$SOURCE_DIR/$folder"); fi
+done
 
-success "Herdr mods and layout are up to date"
-info "Next: in Herdr, press Cmd+Shift+L until the My Main layout shows"
+if [ ${#roots[@]} -gt 0 ]; then
+    # Process substitution rather than a pipe, so `set -e` still stops on a failed copy.
+    while IFS= read -r -d '' file; do
+        copy_with_backup "${file#"$SOURCE_DIR"/}"
+    done < <(find "${roots[@]}" -type f -print0)
+fi
+
+success "Herdr mods and layouts are up to date"
