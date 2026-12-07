@@ -1,7 +1,7 @@
 // Status line at the bottom of steward-main: which window this is (ADMIN),
 // the focused terminal's git state, and how many agents are in each state.
 // the repo's open GitHub issues. Clicking a pushed GitHub branch or the issue
-// count opens its page.
+// count opens its page. On the right: CPU, RAM and GPU load of this machine.
 import { View, div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { agents, appHome, checking, exec, focused, layout, notify, spaces, theme, window } from "herdr";
@@ -10,10 +10,13 @@ import {
   sheetLeftOffset, upstreamRemote,
 } from "./format.js";
 import { parseRemote, pwshArgs } from "./github.js";
+import { STATS_SCRIPT, loadLevel, parseStats, statsLabels } from "./stats.js";
 
 const POLL_MS = 5000;
 // Issue counts come from the GitHub API: ask at most once a minute per repo.
 const ISSUES_MS = 60_000;
+// Each reading spawns pwsh (~0.8 s of work), so every 10 s is the compromise.
+const STATS_MS = 10_000;
 
 // How to hand a URL to the person's browser. On Windows, explorer.exe passes it
 // to the already-running desktop shell, so the browser does not inherit the
@@ -31,6 +34,12 @@ export default class StewardStatus extends View {
     if (checking()) return;
     cx.timer.every(POLL_MS, (cx) => {
       if (window()?.visible) this.refresh(cx);
+    });
+    this.stats = null;  // parsed machine load, null until the first reading
+    this.statsBusy = false;
+    this.refreshStats(cx);
+    cx.timer.every(STATS_MS, (cx) => {
+      if (window()?.visible) this.refreshStats(cx);
     });
   }
 
@@ -92,6 +101,23 @@ export default class StewardStatus extends View {
     });
   }
 
+  refreshStats(cx) {
+    if (this.statsBusy) return;
+    this.statsBusy = true;
+    cx.spawn(async (cx) => {
+      try {
+        // The first run after boot loads the counter classes and can take ~40 s.
+        const r = await exec("pwsh", ["-NoProfile", "-NonInteractive", "-Command", STATS_SCRIPT], { timeout: 60000 });
+        if (r.code === 0) this.stats = parseStats(r.stdout) ?? this.stats;
+      } catch {
+        // keep the last reading
+      } finally {
+        this.statsBusy = false;
+      }
+      cx.notify();
+    });
+  }
+
   openUrl(url, cx) {
     const opener = OPENERS[window()?.platform];
     if (!opener) return;
@@ -149,6 +175,13 @@ export default class StewardStatus extends View {
             .child(icon("circle-check", issues.count ? t.foreground : t.dim))
             .child(div().text_color(issues.count ? t.foreground : t.dim).child(issueLabel(issues.count))))))
       .child(div().flex_1())
+      .when(Boolean(this.stats), (el) => el.child(h_flex().gap(12).items_center().children(
+        statsLabels(this.stats).map((l) => {
+          const level = loadLevel(l.load);
+          const color = level === "high" ? t.blocked : level === "warm" ? t.working : t.muted;
+          return div().text_color(color).child(l.text);
+        }))))
+      .when(Boolean(this.stats), (el) => el.child(div().w(1).h(12).bg(t.border)))
       .when(n.blocked > 0, (el) => el.child(dot(t.blocked, n.blocked, "blocked")))
       .when(n.working > 0, (el) => el.child(dot(t.working, n.working, "working")))
       .when(n.done > 0, (el) => el.child(dot(t.done, n.done, "done")))
