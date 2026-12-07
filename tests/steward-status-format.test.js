@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseGitStatus, agentCounts, homeLabel } from "../mods/steward-status/format.js";
+import { parseGitStatus, agentCounts, homeLabel, sheetLeftOffset } from "../mods/steward-status/format.js";
 
 test("parseGitStatus reads branch, ahead/behind and change count", () => {
   const out = [
@@ -39,4 +39,13 @@ test("homeLabel names the admin home and nothing else", () => {
   assert.equal(homeLabel("C:\\Users\\Alan\\.config\\herdr-admin"), "ADMIN");
   assert.equal(homeLabel("/home/a/.config/herdr-admin/"), "ADMIN");
   assert.equal(homeLabel("C:\\Users\\Alan\\.config\\herdr-app"), null);
+});
+
+test("sheetLeftOffset follows the left margin's visibility", () => {
+  const tree = (hidden) => ({ id: "root", children: [{ id: "work", children: [
+    { id: "sheet-left-margin", hidden, size: { px: 8 } }] }] });
+  assert.equal(sheetLeftOffset(tree(true)), 0);
+  assert.equal(sheetLeftOffset(tree(false)), 8);
+  assert.equal(sheetLeftOffset({ id: "root", children: [] }), 0);
+  assert.equal(sheetLeftOffset(null), 0);
 });

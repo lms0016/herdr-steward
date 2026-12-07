@@ -2,8 +2,8 @@
 // the focused terminal's git state, and how many agents are in each state.
 import { View, div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { agents, appHome, checking, exec, focused, spaces, theme, window } from "herdr";
-import { agentCounts, homeLabel, parseGitStatus } from "./format.js";
+import { agents, appHome, checking, exec, focused, layout, spaces, theme, window } from "herdr";
+import { agentCounts, homeLabel, parseGitStatus, sheetLeftOffset } from "./format.js";
 
 const POLL_MS = 5000;
 
@@ -59,7 +59,10 @@ export default class StewardStatus extends View {
     const dot = (color, count, word) =>
       item(div().size(7).rounded(4).bg(color), div().child(`${count} ${word}`));
 
-    return h_flex().size_full().px(12).gap(14).items_center()
+    // Insets line the text up with the pane header inside the sheet card above.
+    // The card stops 8px short of this block's right edge; on the left it is
+    // flush, or pushed in by the margin shown while the sidebar is hidden.
+    return h_flex().size_full().pl(15 + sheetLeftOffset(layout())).pr(23).gap(14).items_center()
       .bg(t.chrome).border_t(1).border_color(t.border)
       .text_size(11.8).text_color(t.muted)
       .when(Boolean(this.label), (el) => el.child(

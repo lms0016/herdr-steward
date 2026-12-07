@@ -34,3 +34,20 @@ export function homeLabel(appHome) {
   const name = appHome.replace(/[\\/]+$/, "").split(/[\\/]/).pop();
   return name === "herdr-admin" ? "ADMIN" : null;
 }
+
+// The sheet card's left edge: flush with this block, or pushed in by
+// sheet-left-margin, which the layout shows only while the sidebar is hidden.
+export function sheetLeftOffset(root) {
+  const margin = findNode(root, "sheet-left-margin");
+  return margin && !margin.hidden ? margin.size?.px ?? 0 : 0;
+}
+
+function findNode(node, id) {
+  if (!node || typeof node !== "object") return null;
+  if (node.id === id) return node;
+  for (const child of node.children ?? []) {
+    const found = findNode(child, id);
+    if (found) return found;
+  }
+  return null;
+}

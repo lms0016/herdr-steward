@@ -420,6 +420,14 @@
           "resizable": false
         },
         {
+          "id": "work-bottom",
+          "type": "row",
+          "children": [],
+          "size": {
+            "px": 8
+          }
+        },
+        {
           "id": "status",
           "type": "block",
           "content": {
