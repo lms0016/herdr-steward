@@ -86,7 +86,8 @@ bash scripts/deploy.sh
 
 1. 先點一下要問的那個 agent 的 terminal，再按快捷鍵（見下方），
    或執行 `herdr-app do mod.open --name snip`。
-2. 出現系統的框選畫面，拖一個框。按 Esc 取消，什麼都不做。
+2. 出現系統的框選畫面（macOS 是 `screencapture`，Windows 是剪取工具），拖一個框。
+   按 Esc 取消，什麼都不做。
 3. 圖片路徑會貼進剛剛那個 terminal 的輸入框，**不會送出**；接著打問題再按 Enter。
    Claude Code 會把路徑認成圖片。剪貼簿原本的文字會放回去。
 
@@ -98,13 +99,19 @@ bash scripts/deploy.sh
 "cmd-shift-s": "mod.open:snip"
 ```
 
+Windows 用 `"ctrl-shift-s": "mod.open:snip"`。
+
 ### 已知限制
 
 - macOS 要允許 Herdr 螢幕錄製（系統設定 → 隱私權與安全性 → 螢幕錄製）。
   沒有權限時可能**按了沒反應、也沒提示**：取消和沒權限分不出來，所以兩者都安靜結束。
 - 只支援這台機器上的 terminal，別台機器的會提示並停下。
 - 截圖存在 home 的 `data/snip/`，會一直累積，要自己清。
-- 目前只在 macOS 驗過；Windows 尚未實作。
+- Windows 上剪取工具會把截圖放進剪貼簿，snip 存完檔會把原本的**文字**放回去；
+  原本是圖片或檔案的話放不回去。
+- Windows 上若剪取工具的主視窗本來就開著，按 Esc 後要等 2 分鐘才算取消（期間不影響其他操作），
+  先關掉剪取工具視窗就不會。
+- Windows 上剪取工具若開了「自動儲存螢幕擷取畫面」，另外會在「圖片\螢幕擷取畫面」多存一份。
 
 ## issue-start
 

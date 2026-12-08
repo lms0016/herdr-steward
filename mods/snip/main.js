@@ -2,7 +2,8 @@
 // had focus, without Enter, so the agent there sees the picture.
 //
 // `mod.open` shows it as a 1x1 frameless overlay (see mod.json); the system's
-// own picker does the boxing: macOS `screencapture -i -s`.
+// own picker does the boxing: macOS `screencapture -i -s`, Windows the Snipping
+// Tool through a pwsh script (see captureCommand in rules.js).
 
 import { View, div } from "gpui-kit";
 import { props, closeOverlay, checking, exec, notify, focused, spaces, window, appHome, run } from "herdr";
@@ -68,7 +69,8 @@ export default class Snip extends View {
     if (result === "none") return;
     if (result === "fail") {
       const why = (r.stderr || r.stdout).trim().split(/\r?\n/)[0] || `exit ${r.code}`;
-      notify({ title: "snip failed", body: `${why}\n${PERMISSION}`, level: "error" });
+      const body = platform === "macos" ? `${why}\n${PERMISSION}` : why;
+      notify({ title: "snip failed", body, level: "error" });
       return;
     }
     await this.paste(cx, target.terminal, quotePath(file, platform) + " ");

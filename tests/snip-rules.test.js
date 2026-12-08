@@ -38,6 +38,25 @@ test("captureCommand on macos asks for a box only", () => {
   assert.deepEqual(captureCommand("macos", "/a.png"), { command: "screencapture", args: ["-i", "-s", "/a.png"] });
 });
 
+test("captureCommand on windows runs one pwsh script", () => {
+  const cmd = captureCommand("windows", "C:\\h\\data\\snip\\a.png");
+  assert.equal(cmd.command, "pwsh");
+  assert.deepEqual(cmd.args.slice(0, 3), ["-NoProfile", "-NonInteractive", "-Command"]);
+  assert.equal(cmd.args.length, 4);
+  assert.match(cmd.args[3], /ms-screenclip:/);
+  assert.match(cmd.args[3], /'C:\\h\\data\\snip\\a\.png'/);
+});
+
+test("captureCommand on windows doubles every kind of single quote in the path", () => {
+  const script = captureCommand("windows", "C:\\o'neil\\b\u2019c.png").args[3];
+  assert.match(script, /'C:\\o''neil\\b\u2019\u2019c\.png'/);
+});
+
+test("captureCommand on windows keeps double quotes off the command line", () => {
+  // exec has to quote the script as one argument; a bare " inside would split it.
+  assert.doesNotMatch(captureCommand("windows", "C:\\a.png").args[3], /"/);
+});
+
 test("captureCommand has nothing for linux", () => {
   assert.equal(captureCommand("linux", "/a.png"), null);
 });
