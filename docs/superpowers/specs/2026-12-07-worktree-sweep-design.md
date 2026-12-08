@@ -67,7 +67,8 @@ Herdr 內建的「Remove worktree」（Space 右鍵）只能刪**開著 Space �
 2. **沒有未提交的改動，被忽略的檔案只有建置產物。**
    `git status --porcelain --ignored` 的輸出裡，`??` 或任何已追蹤檔的改動都算卡住；
    `!!` 的路徑依下列規則判斷是不是建置產物，其餘都算卡住（使用者選的分法）：
-   - **名稱不會誤會的，在任何一層都算**：`node_modules/`、`__pycache__/`、`.pytest_cache/`、`.venv/`、`obj/`。
+   - **名稱不會誤會的，在任何一層都算**：`node_modules/`、`__pycache__/`、`.pytest_cache/`、`.venv/`、`obj/`、
+     `.ruff_cache/`、`.testmondata`（2026-12-08 使用者加入：ruff 與 pytest-testmon 的快取，下次執行會重建）。
    - **容易撞名的，只有同一層有專案檔時才算**：`bin/`、`dist/`、`build/`。
      專案檔是 `*.csproj`、`*.fsproj`、`*.vbproj`、`*.sln`、`package.json`、`pyproject.toml`、`setup.py`。
      例如 `src/App/bin/` 旁邊有 `src/App/App.csproj` 才算；`notes/dist/` 旁邊沒有專案檔，就算卡住。
