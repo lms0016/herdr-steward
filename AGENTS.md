@@ -25,10 +25,15 @@ Herdr 桌面版個人客製化的**唯一來源**。裝 mod、改 layout、改�
 ## 流程
 
 1. 在 repo 的 `mods/<name>/` 或 `layouts/` 改。
-2. 部署：`pwsh -File scripts/deploy.ps1`（一般版加 `-AppHome $HOME\.config\herdr-app`）。
+2. **開發中只部署到一般版**：`pwsh -File scripts/deploy.ps1 -AppHome $HOME\.config\herdr-app`。
+   Admin 是使用者日常在用的視窗，點畫面、切 layout、開關 overlay 都在一般版做，
+   `herdr-app do`／`shot` 不設 `HERDR_APP_HOME` 就是連一般版。
 3. `herdr-app check <home>/mods/<name>` 必須通過；再看 `herdr-app status` 有沒有錯誤，
    需要時用 `herdr-app shot` 看畫面。
-4. 對 repo 路徑跑 `check` 會產生 `gpui-kit.d.ts` 與 `jsconfig.json`，已被 `.gitignore` 排除。
+4. **PR 合併進 `develop` 後，同步到 Admin**：在主 checkout（`develop`、已 pull）跑
+   `pwsh -File scripts/deploy.ps1`，再設 `HERDR_APP_HOME` 對 Admin 跑 `check` 與 `status`。
+   不要從主題分支或 worktree 部署到 Admin。跟權限有關的行為（例如 `icacls`）只有這一步驗得到。
+5. 對 repo 路徑跑 `check` 會產生 `gpui-kit.d.ts` 與 `jsconfig.json`，已被 `.gitignore` 排除。
 
 ## 規則
 
@@ -38,6 +43,6 @@ Herdr 桌面版個人客製化的**唯一來源**。裝 mod、改 layout、改�
   但複製進 repo 的 `mods/`、`layouts/`，不是 home。寫入前先告訴使用者它會不會連網、
   跑程式（`exec`、`hc`）、讀自己資料夾以外的檔案。
 - **`keys.json`、`settings.json` 不在管理範圍**，部署腳本不碰。要改就直接改 home，
-  並告訴使用者這份改動沒有進 repo。
+  並告訴使用者這份改動沒有進 repo。Windows 的兩個 home 鍵位保持一致，改一邊就照改另一邊。
 - 部署腳本只新增與覆寫，不刪除。從 repo 移除 mod 時，要另外列出 home 裡要刪的資料夾，
   給使用者確認。
