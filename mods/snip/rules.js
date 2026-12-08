@@ -37,19 +37,25 @@ const psQuote = (s) => `'${String(s).replace(/['‘’‚‛]/g, (c) => c + c)}'
  * shown is a cancel. Either way exit 0, and only a shot leaves `file` behind.
  * The text the clipboard held is put back, as on macOS, where nothing touches it.
  * No double quotes: the script travels as one command-line argument.
+ *
+ * Speed: the box is asked for first and the clipboard set up while it opens
+ * (~0.5 s), since loading Forms and compiling the P/Invoke take ~0.4 s in
+ * Windows PowerShell 5.1 (pwsh 7 took 1.4-1.9 s for the same, 2026-12-08).
+ * If that setup were ever slower than opening the box and boxing, the shot
+ * would read as a cancel: nothing pasted, the file not written.
  */
 function snippingToolScript(file) {
   return [
     "[Console]::OutputEncoding = [Text.Encoding]::UTF8",
     "$ErrorActionPreference = 'Stop'",
     "try {",
+    "  $t = [Diagnostics.Stopwatch]::StartNew()",
+    "  Start-Process 'ms-screenclip:'",
     "  Add-Type -AssemblyName System.Windows.Forms",
     "  $u = Add-Type -MemberDefinition ('[DllImport({0}user32.dll{0})] public static extern uint GetClipboardSequenceNumber();' -f [char]34) -Name SnipClip -Namespace HerdrSteward -PassThru",
     "  $cb = [Windows.Forms.Clipboard]",
-    "  $text = $null; try { if ($cb::ContainsText()) { $text = $cb::GetText() } } catch {}",
     "  $seq = $u::GetClipboardSequenceNumber()",
-    "  $t = [Diagnostics.Stopwatch]::StartNew()",
-    "  Start-Process 'ms-screenclip:'",
+    "  $text = $null; try { if ($cb::ContainsText()) { $text = $cb::GetText() } } catch {}",
     "  $shown = $false; $hiddenAt = $null; $img = $null",
     "  while ($t.Elapsed.TotalSeconds -lt 120) {",
     "    $now = $u::GetClipboardSequenceNumber()",
@@ -75,7 +81,7 @@ function snippingToolScript(file) {
 export function captureCommand(platform, file) {
   if (platform === "macos") return { command: "screencapture", args: ["-i", "-s", file] };
   if (platform === "windows") {
-    return { command: "pwsh", args: ["-NoProfile", "-NonInteractive", "-Command", snippingToolScript(file)] };
+    return { command: "powershell.exe", args: ["-NoProfile", "-NonInteractive", "-Command", snippingToolScript(file)] };
   }
   return null;
 }

@@ -38,9 +38,14 @@ test("captureCommand on macos asks for a box only", () => {
   assert.deepEqual(captureCommand("macos", "/a.png"), { command: "screencapture", args: ["-i", "-s", "/a.png"] });
 });
 
-test("captureCommand on windows runs one pwsh script", () => {
+test("captureCommand on windows asks for the box before the slow setup", () => {
+  const script = captureCommand("windows", "C:\\a.png").args[3];
+  assert.ok(script.indexOf("ms-screenclip:") < script.indexOf("Add-Type"));
+});
+
+test("captureCommand on windows runs one Windows PowerShell script", () => {
   const cmd = captureCommand("windows", "C:\\h\\data\\snip\\a.png");
-  assert.equal(cmd.command, "pwsh");
+  assert.equal(cmd.command, "powershell.exe");
   assert.deepEqual(cmd.args.slice(0, 3), ["-NoProfile", "-NonInteractive", "-Command"]);
   assert.equal(cmd.args.length, 4);
   assert.match(cmd.args[3], /ms-screenclip:/);

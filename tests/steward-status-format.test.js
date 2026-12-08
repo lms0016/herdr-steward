@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseGitStatus, agentCounts, homeLabel, sheetLeftOffset, sidebarIsRail, isLinkedWorktree, githubBranchUrl, parseIssueCount, issueLabel } from "../mods/steward-status/format.js";
+import { parseGitStatus, agentCounts, homeLabel, sheetLeftOffset, sidebarIsRail, isLinkedWorktree, githubBranchUrl, parseIssueCount, issueLabel, canSnip } from "../mods/steward-status/format.js";
 
 test("parseGitStatus reads branch, ahead/behind and change count", () => {
   const out = [
@@ -109,4 +109,12 @@ test("issueLabel words the count", () => {
   assert.equal(issueLabel(1), "1 open issue");
   assert.equal(issueLabel(12), "12 open issues");
   assert.equal(issueLabel(null), "issues ?");
+});
+
+test("canSnip needs a focused terminal on this machine, as snip does", () => {
+  const local = [{ id: "s1", machine: null }];
+  assert.equal(canSnip({ terminal: "t1", space: "s1" }, local), true);
+  assert.equal(canSnip({ terminal: null, space: "s1" }, local), false);
+  assert.equal(canSnip(null, local), false);
+  assert.equal(canSnip({ terminal: "t1", space: "s1" }, [{ id: "s1", machine: "back" }]), false);
 });
