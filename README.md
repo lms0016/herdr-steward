@@ -29,7 +29,7 @@ bash scripts/deploy.sh
 | `admin/start-admin.ps1` | 僅 Windows。桌面捷徑「Herdr Admin」的啟動腳本：提權視窗，使用獨立的 core 與設定資料夾 |
 | `scripts/deploy.ps1`、`scripts/deploy.sh` | 部署腳本；`mods/`、`layouts/` 不存在時跳過 |
 | `layouts/steward-main.json` | 自己的主 layout：內建 `main` 的複製版，最下面加了狀態列 |
-| `mods/steward-status/` | 狀態列：Admin 標記、焦點終端機的 git 分支（worktree 會標 `[worktree]`；已推到 GitHub 的分支點一下開啟網頁）與變更數、repo 的 open issue 數（點一下開 `issue-start`，同 `ctrl-shift-i`）、本機 CPU／RAM／GPU／VRAM（GPU／VRAM 只有裝 NVIDIA 驅動的 Windows 有）、各狀態的 agent 數。視窗太窄時 VRAM、GPU、RAM、CPU 依序整項讓位，接著分支名截斷；最右邊的齒輪開 `steward-settings` |
+| `mods/steward-status/` | 狀態列：Admin 標記、焦點終端機的 git 分支（worktree 會標 `[worktree]`；已推到 GitHub 的分支點一下開啟網頁）與變更數、repo 的 open issue 數（點一下開 `issue-start`，同 `ctrl-shift-i`）、本機 CPU／RAM／GPU／VRAM（GPU／VRAM 只有裝 NVIDIA 驅動的 Windows 有）、各狀態的 agent 數、Snip 按鈕（同 snip 快捷鍵，焦點在本機 terminal 時才出現）。視窗太窄時 VRAM、GPU、RAM、CPU 依序整項讓位，接著分支名截斷；最右邊的齒輪開 `steward-settings` |
 | `mods/steward-settings/` | 自己的設定頁（狀態列齒輪或 `ctrl-shift-p` 搜「Steward settings」）。Keys 頁列出 `keys.json`，標示預設／自己加的／改過的，可改鍵、新增、還原、刪除，打開時自動補回缺少的預設鍵；內建設定從頁面左下「Herdr settings →」進去 |
 | `scripts/dump-default-keys.ps1`、`scripts/dump-default-keys.sh` | Herdr 升級後在各平台各跑一次並提交：更新 `mods/steward-settings/default-keys.<windows\|macos>.json`（各平台的預設快捷鍵快照，兩邊的鍵不同）。版本或平台對不上、或沒有當前平台的快照時，Keys 頁會提示且不自動補鍵 |
 | `mods/pinpoint/` | 在 Herdr 視窗上點一下，把位置與截圖交給 agent（見下方） |
@@ -84,9 +84,10 @@ bash scripts/deploy.sh
 
 想讓 agent 看螢幕上的某一塊（Herdr 裡、瀏覽器、其他程式都行）時用。
 
-1. 先點一下要問的那個 agent 的 terminal，再按快捷鍵（見下方），
+1. 先點一下要問的那個 agent 的 terminal，再按快捷鍵（見下方）、點底部狀態列的「Snip」，
    或執行 `herdr-app do mod.open --name snip`。
-2. 出現系統的框選畫面，拖一個框。按 Esc 取消，什麼都不做。
+2. 出現系統的框選畫面（macOS 是 `screencapture`，Windows 是剪取工具），拖一個框。
+   按 Esc 取消，什麼都不做。
 3. 圖片路徑會貼進剛剛那個 terminal 的輸入框，**不會送出**；接著打問題再按 Enter。
    Claude Code 會把路徑認成圖片。剪貼簿原本的文字會放回去。
 
@@ -98,13 +99,19 @@ bash scripts/deploy.sh
 "cmd-shift-s": "mod.open:snip"
 ```
 
+Windows 用 `"ctrl-shift-s": "mod.open:snip"`。
+
 ### 已知限制
 
 - macOS 要允許 Herdr 螢幕錄製（系統設定 → 隱私權與安全性 → 螢幕錄製）。
   沒有權限時可能**按了沒反應、也沒提示**：取消和沒權限分不出來，所以兩者都安靜結束。
 - 只支援這台機器上的 terminal，別台機器的會提示並停下。
 - 截圖存在 home 的 `data/snip/`，會一直累積，要自己清。
-- 目前只在 macOS 驗過；Windows 尚未實作。
+- Windows 上剪取工具會把截圖放進剪貼簿，snip 存完檔會把原本的**文字**放回去；
+  原本是圖片或檔案的話放不回去。
+- Windows 上若剪取工具的主視窗本來就開著，按 Esc 後要等 2 分鐘才算取消（期間不影響其他操作），
+  先關掉剪取工具視窗就不會。
+- Windows 上剪取工具若開了「自動儲存螢幕擷取畫面」，另外會在「圖片\螢幕擷取畫面」多存一份。
 
 ## issue-start
 

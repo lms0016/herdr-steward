@@ -105,3 +105,10 @@ export function issueLabel(count) {
   if (count === 0) return "no open issues";
   return `${count} open issue${count === 1 ? "" : "s"}`;
 }
+
+/** Whether snip can paste into the focused terminal: one exists and it is on
+ * this machine. Same rule as snip's targetOf (mods cannot import each other). */
+export function canSnip(focused, spaces) {
+  if (!focused?.terminal) return false;
+  return !(spaces.find((s) => s.id === focused.space)?.machine ?? null);
+}

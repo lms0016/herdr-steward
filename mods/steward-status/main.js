@@ -1,12 +1,13 @@
 // Status line at the bottom of steward-main: which window this is (ADMIN),
 // the focused terminal's git state, and how many agents are in each state.
 // the repo's open GitHub issues. Clicking a pushed GitHub branch opens its page;
-// clicking the issue count opens issue-start, same as ctrl-shift-i. On the right: CPU, RAM and GPU load of this machine.
+// clicking the issue count opens issue-start, same as ctrl-shift-i. On the right: CPU, RAM and GPU load of this machine,
+// and a Snip button that opens snip, same as its shortcut.
 import { View, div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { agents, appHome, checking, exec, focused, layout, notify, run, spaces, theme, window } from "herdr";
 import {
-  agentCounts, githubBranchUrl, homeLabel, isLinkedWorktree, issueLabel, parseGitStatus, parseIssueCount,
+  agentCounts, canSnip, githubBranchUrl, homeLabel, isLinkedWorktree, issueLabel, parseGitStatus, parseIssueCount,
   sheetLeftOffset, sidebarIsRail, upstreamRemote,
 } from "./format.js";
 import { parseRemote, ghCommand } from "./github.js";
@@ -200,6 +201,14 @@ export default class StewardStatus extends View {
       .when(n.working > 0, (el) => el.child(dot(t.working, n.working, "working")))
       .when(n.done > 0, (el) => el.child(dot(t.done, n.done, "done")))
       .when(n.idle > 0, (el) => el.child(dot(t.idle, n.idle, "idle")))
+      // Same as the snip shortcut; shown only where snip can paste.
+      .when(canSnip(focused(), spaces()), (el) => el.child(
+        h_flex().id("snip").flex_none().items_center().gap(5).px(3).rounded(3).cursor_pointer()
+          .hover((s) => s.bg(t.hover).text_color(t.foreground))
+          .tooltip("Box part of the screen and paste its path into the terminal")
+          .on_click(() => run("mod.open", { name: "snip" }))
+          .child(svg("mods/steward-status/scissors.svg").size(13))
+          .child(div().child("Snip"))))
       // herdr-steward's own settings (the sidebar's gear still opens Herdr's).
       .child(div().id("steward-settings").flex_none().p(3).rounded(3).cursor_pointer()
         .hover((s) => s.bg(t.hover))
