@@ -37,6 +37,13 @@ test("ignoredBlockers keeps always-artifacts at any depth", () => {
   assert.deepEqual(ignoredBlockers(["node_modules/", "a/b/__pycache__/x.pyc", "src/App/obj/", ".venv/", ".pytest_cache/"], new Set()), []);
 });
 
+test("ignoredBlockers treats ruff and testmon caches as artifacts, a sqlite file beside them is not", () => {
+  assert.deepEqual(
+    ignoredBlockers([".ruff_cache/", "api/.ruff_cache/", "api/.testmondata", "api/testadapter.db"], new Set()),
+    ["api/testadapter.db"],
+  );
+});
+
 test("ignoredBlockers counts bin, dist and build only beside a project file", () => {
   const dirs = new Set(["", "src/App"]);
   assert.deepEqual(

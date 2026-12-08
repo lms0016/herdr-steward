@@ -1,8 +1,8 @@
 // worktree-sweep rules: parse git's output and decide whether a worktree is safe to remove.
 // Pure functions only (no "herdr" imports), tested in Node.
 
-// Ignored folders that are build output wherever they sit.
-const ALWAYS = new Set(["node_modules", "__pycache__", ".pytest_cache", ".venv", "obj"]);
+// Ignored folders and files that are build output or tool caches wherever they sit.
+const ALWAYS = new Set(["node_modules", "__pycache__", ".pytest_cache", ".venv", "obj", ".ruff_cache", ".testmondata"]);
 // Ignored folders whose names are common words: build output only beside a project file.
 const BESIDE_PROJECT = new Set(["bin", "dist", "build"]);
 

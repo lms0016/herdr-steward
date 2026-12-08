@@ -179,8 +179,8 @@ bash scripts/deploy.sh
 每一列依下面三條判斷能不能刪，全部通過才有「Remove」：
 
 1. **分支已併入** `origin/develop`（沒有就比 `origin/HEAD`）。掃描時不 fetch，按「Fetch & recheck」才 fetch 那個 repo。
-2. **沒有未提交的改動，被忽略的檔案只有建置產物**：`node_modules`、`__pycache__`、`.pytest_cache`、`.venv`、`obj`
-   在任何一層都算；`bin`、`dist`、`build` 只有同一層有專案檔（`*.csproj`、`*.fsproj`、`*.vbproj`、`*.sln`、
+2. **沒有未提交的改動，被忽略的檔案只有建置產物**：`node_modules`、`__pycache__`、`.pytest_cache`、`.venv`、`obj`、
+   `.ruff_cache`、`.testmondata` 在任何一層都算；`bin`、`dist`、`build` 只有同一層有專案檔（`*.csproj`、`*.fsproj`、`*.vbproj`、`*.sln`、
    `package.json`、`pyproject.toml`、`setup.py`）時才算。其他被忽略的檔案（例如 `.superpowers/sdd/`）都會擋下來。
 3. **submodule 乾淨**：沒有只存在本地的 commit，裡面也通過第 2 條。
 
