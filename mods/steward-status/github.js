@@ -2,7 +2,8 @@
 // mods/issue-start/naming.js: Herdr will not load a module from another mod's
 // folder. tests/steward-status-github.test.js fails when the two drift apart.
 
-const ACCOUNTS = { "Intelligent-Memory-Limited": "IM-AlanLin", lms0016: "lms0016" };
+// IMSDSTC is a company org, but only the personal account can read it.
+const ACCOUNTS = { "Intelligent-Memory-Limited": "IM-AlanLin", IMSDSTC: "lms0016", lms0016: "lms0016" };
 const HOSTS = new Set(["github.com", "github-im"]);
 
 // origin URL -> which gh account reads it and the owner/repo to pass as --repo.

@@ -28,6 +28,9 @@ test("parseRemote maps owners and the github-im alias", () => {
   assert.deepEqual(parseRemote("https://github.com/Intelligent-Memory-Limited/x.git"), { account: "IM-AlanLin", slug: "Intelligent-Memory-Limited/x" });
   assert.deepEqual(parseRemote("git@github-im:Intelligent-Memory-Limited/x.git"), { account: "IM-AlanLin", slug: "Intelligent-Memory-Limited/x" });
   assert.deepEqual(parseRemote("ssh://git@github.com/lms0016/x"), { account: "lms0016", slug: "lms0016/x" });
+  // IMSDSTC is a company org, but only the personal account can read it.
+  assert.deepEqual(parseRemote("git@github.com:IMSDSTC/MatterhornL2L3.git"), { account: "lms0016", slug: "IMSDSTC/MatterhornL2L3" });
+  assert.equal(parseRemote("git@github-im:IMSDSTC/x.git"), null);
   assert.equal(parseRemote("http://192.168.4.10/group/x.git"), null);
   assert.equal(parseRemote("git@github.com:someone-else/x.git"), null);
 });
