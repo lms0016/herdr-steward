@@ -2,11 +2,12 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, Editor, EditorState } from "gpui-base";
 import { spaces, panes, focused, exec, readTextFile, watchFolder, theme, settings, window, props, run, openOverlay, closeOverlay, shared, setShared } from "herdr";
-import { menuItems, revealCommand, viewerTab } from "./file-menu.js";
+import { menuItems, revealCommand, revealError, localPath, viewerTab } from "./file-menu.js";
 import { folderFor } from "./place.js";
 
-// steward: the last folder a terminal gave each space, shared by every copy in this VM.
-const lastFolders = globalThis[Symbol.for("steward-files.lastFolders")] ??= new Map();
+// steward: the last folder a terminal gave each space and its machine, shared by every copy in
+// this VM. v2: entries became { folder, on }; a new key keeps a running VM's old strings out.
+const lastFolders = globalThis[Symbol.for("steward-files.lastFolders.v2")] ??= new Map();
 
 // steward: which center tab shows which file, per space (see viewerTab).
 const VIEWERS = "steward-files.viewers";
@@ -59,8 +60,9 @@ function location() {
   const space = spaces().find(s => s.active), f = focused();
   const pane = f?.pane ? panes().find(p => p.pane === f.pane) : null;
   const on = f?.pane === null ? (f.terminal?.includes("/") ? f.terminal.split("/")[0] : null) : space?.machine ?? null;
-  // steward: a pane without a folder (a viewer tab) keeps the space's last folder.
-  return { cwd: folderFor({ space: space?.id, paneCwd: pane?.cwd, focusedCwd: f?.cwd, spaceFolder: space?.folder }, lastFolders), on, space: space?.id };
+  // steward: a pane without a folder (a viewer tab) keeps the space's last folder and its machine.
+  const place = folderFor({ space: space?.id, paneCwd: pane?.cwd, focusedCwd: f?.cwd, spaceFolder: space?.folder, on }, lastFolders);
+  return { cwd: place.cwd, on: place.on, space: space?.id };
 }
 const key = () => JSON.stringify(location());
 const under = (root, path) => `${root.endsWith("/") ? root : root + "/"}${path}`;
@@ -285,7 +287,7 @@ export default class Files extends View {
     if (!this.root) return;
     const items = menuItems(window()?.platform, this.on ?? null);
     openOverlay({ mod: "steward-files", kind: "popup", width: 220, height: 30 + items.length * 30,
-      props: { menu: { file: under(this.root, path), name, on: this.on ?? null, space: location().space } } });
+      props: { menu: { file: localPath(window()?.platform, settings()?.wsl, this.on, under(this.root, path)), name, on: this.on ?? null, space: location().space } } });
   }
 
   // Click handlers fail silently in Herdr: every action reports its own error in the menu.
@@ -296,7 +298,8 @@ export default class Files extends View {
       if (id === "copy") { cx.write_to_clipboard(file); done(); return; }
       if (id === "open") {
         const tabs = spaces().find(s => s.id === space)?.tabs ?? [];
-        const r = viewerTab(tabs, shared(VIEWERS) ?? {}, space, JSON.stringify([on, file]), name);
+        const viewers = new Set(panes().filter(p => p.mod === "steward-viewer").map(p => p.tab));
+        const r = viewerTab(tabs, shared(VIEWERS) ?? {}, space, JSON.stringify([on, file]), name, viewers);
         setShared(VIEWERS, r.known);
         if (r.select) run("tab.select", { id: r.select });
         else run("tab.new", { space, name: r.create, mod: "steward-viewer", props: { file, on } });
@@ -304,10 +307,13 @@ export default class Files extends View {
         return;
       }
       if (id === "reveal") {
-        const { cmd, args } = revealCommand(window()?.platform, file);
-        // explorer.exe exits 1 even when it worked, so only a failure to start is an error.
+        const platform = window()?.platform;
+        const { cmd, args } = revealCommand(platform, file, settings()?.wsl);
         cx.spawn(async cx => {
-          try { await exec(cmd, args); done(); }
+          try {
+            const error = revealError(platform, await exec(cmd, args));
+            if (error) { this.menuError = error; cx.notify(); } else done();
+          }
           catch (e) { this.menuError = String(e?.message ?? e); cx.notify(); }
         });
       }
