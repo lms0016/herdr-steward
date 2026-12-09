@@ -84,10 +84,14 @@ export default class StewardDiff extends View {
   }
 
   // One side of a row. The side's background fills the row's height, which the taller side sets.
+  // The changes panel's 9% tint was too faint to read at a glance in a full-width tab, so
+  // changed lines get 22% and their line numbers 40%.
   half(side, t, gutter) {
-    const bg = !side ? t.raised : side.change === "-" ? t.ansi1 + "18" : side.change === "+" ? t.ansi2 + "18" : null;
+    const hue = side?.change === "-" ? t.ansi1 : side?.change === "+" ? t.ansi2 : null;
+    const bg = !side ? t.raised : hue ? hue + "38" : null;
     return div().flex().flex_1().min_w(0).when(Boolean(bg), (e) => e.bg(bg))
-      .child(div().w(gutter).flex_none().pr(8).text_right().text_color(t.dim).child(side ? String(side.number) : ""))
+      .child(div().w(gutter).flex_none().pr(8).text_right().text_color(hue ? t.foreground : t.dim).when(Boolean(hue), (e) => e.bg(hue + "66"))
+        .child(side ? String(side.number) : ""))
       .child(div().flex_1().min_w(0).pr(10).child(side ? side.text : ""));
   }
 
