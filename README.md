@@ -35,7 +35,7 @@ bash scripts/deploy.sh
 | `mods/pinpoint/` | 在 Herdr 視窗上點一下，把位置與截圖交給 agent（見下方） |
 | `mods/snip/` | 框一塊螢幕，圖片路徑直接貼進正在用的 agent（見下方） |
 | `mods/issue-start/` | 列出當下 Space 那個 repo 的 GitHub issue，選一個就建好 worktree 並請 agent 分析（見下方） |
-| `mods/steward-side/` | 側邊欄：內建 `sheet-side` 0.1.20 的複製版，只改了本機的 `+` 改開 `repo-open`（見下方） |
+| `mods/steward-side/` | 側邊欄：內建 `sheet-side` 0.1.21 的複製版，只改了本機的 `+` 改開 `repo-open`（見下方） |
 | `mods/repo-open/` | 按 Spaces 的 `+` 開的選單：列出兩個 GitHub 帳號的 repo，開已 clone 的、clone 沒有的、開任意資料夾（見下方） |
 | `mods/worktree-sweep/` | 找出所有 repo 的 linked worktree（包含已關掉 Space、看不到的），只讓確定安全的一鍵刪掉（見下方） |
 | `mods/steward-files/` | 右側 Files 面板（內建 `files` 0.1.20 複製版）：檔案右鍵可開到中間分頁、複製路徑、在 Finder／檔案總管顯示（見下方） |
@@ -237,6 +237,6 @@ Windows 用 `"ctrl-shift-s": "mod.open:snip"`。
 先用 `herdr-app do mod.clone`（或 `layout.clone`）產生複製版，把**未修改的**副本放進 repo
 當第一個 commit，再開始改。之後要合併官方修正時，拿這個 commit 和新的 clone 比對。
 
-`steward-side` 的基準 commit 是 `chore(steward-side): clone sheet-side 0.1.20 unmodified`。
+`steward-side` 的基準 commit 是 `chore(steward-side): clone sheet-side 0.1.21 unmodified`。
 Herdr 升級後要合併：重新 `mod.clone` 一份新的 `sheet-side`，和基準 commit 比出官方改了什麼，
 套到 `mods/steward-side/`，再提交一個新的未修改基準方便下次比對。
