@@ -263,12 +263,13 @@ const sameDir = (a, b) => slash(a).toLowerCase() === slash(b).toLowerCase();
 const sameVerdict = (a, b) => a.removable === b.removable && (a.reasons ?? []).join("\n") === (b.reasons ?? []).join("\n");
 
 // Removes a row's worktree only if it is still what the scan showed: listed, not open as a
-// Space, and with the same removable verdict. Otherwise returns the refreshed row instead.
+// Space, and with the same removable verdict. Otherwise returns the refreshed row instead,
+// or `gone: true` when git no longer lists it, so the dialog can drop the row.
 // The branch is kept: `git worktree remove` never touches branches.
 export async function removeRow(io, row) {
   try {
     const fresh = (await listWorktrees(io, row.main)).find((w) => sameDir(w.path, row.path));
-    if (!fresh) return fail("It is no longer a worktree of this repo. Rescan.");
+    if (!fresh) return { ...fail("It is no longer a worktree of this repo."), gone: true };
     const refreshed = { ...fresh, ...(await checkRow(io, fresh)) };
     if (fresh.space) return { ok: false, error: "It is open as a space now: use that space's Remove worktree.", row: refreshed };
     if (!row.removable || !refreshed.removable || !sameVerdict(row, refreshed)) {
