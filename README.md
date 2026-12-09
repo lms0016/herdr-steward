@@ -40,6 +40,8 @@ bash scripts/deploy.sh
 | `mods/worktree-sweep/` | 找出所有 repo 的 linked worktree（包含已關掉 Space、看不到的），只讓確定安全的一鍵刪掉（見下方） |
 | `mods/steward-files/` | 右側 Files 面板（內建 `files` 0.1.20 複製版）：檔案右鍵可開到中間分頁、複製路徑、在 Finder／檔案總管顯示（見下方） |
 | `mods/steward-viewer/` | 中間分頁的唯讀檔案檢視器，由 steward-files 的「Open in center」開啟；選一段按 Ask 可直接問 agent（見下方） |
+| `mods/steward-changes/` | 右側 Changes 面板（內建 `changes` 0.1.21 複製版）：檔案右鍵可把 diff 開到中間分頁、複製路徑（見下方） |
+| `mods/steward-diff/` | 中間分頁的左右對照 diff，由 steward-changes 的「Open diff in center」開啟 |
 | `tests/` | 不需要 Herdr 就能跑的測試：`node --test tests/*.test.js` |
 
 之前的 `file-viewer`、`diff-viewer` 與 Files、Changes、`main` 的複製版已在 2026-12-07 移除，
@@ -220,6 +222,19 @@ Windows 用 `"ctrl-shift-s": "mod.open:snip"`。
 （Herdr 重啟後第一次就直接點進檢視分頁的話例外，點一下終端機就好）。
 
 基準 commit 是 `chore(steward-files): clone files 0.1.20 unmodified`，合併官方修正的方式同下方「修改內建 mod 或 layout」。
+
+## steward-changes
+
+右側 Changes 面板，是內建 `changes` 0.1.21 的複製版，`steward-main` 的 Changes 區塊用它。左鍵照舊在面板裡預覽；在檔案上按右鍵：
+
+- **Open diff in center**：用 `steward-diff` 在目前的 Space 開一個分頁，左右對照顯示這個檔案未提交的改動
+  （工作目錄對 `HEAD`，還沒追蹤的檔案整份算新增），長行換行、不水平捲動，每 5 秒重讀一次。
+  同一個檔案的 diff 已經開著就切過去，不重開。
+- **Copy path**：完整路徑進剪貼簿。
+
+只整行上色，不標出行內改了哪幾個字；沒有 Uncommitted／Branch 切換。
+基準 commit 是 `chore(steward-changes): clone changes 0.1.21 unmodified`，
+合併官方修正的方式同下方「修改內建 mod 或 layout」。
 
 ## steward-viewer 的 Ask
 

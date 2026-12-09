@@ -371,7 +371,7 @@
                           "id": "changes",
                           "type": "block",
                           "content": {
-                            "mod": "changes",
+                            "mod": "steward-changes",
                             "props": {
                               "bare": true
                             }
