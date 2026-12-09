@@ -1,6 +1,10 @@
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, Scrollbar, v_virtual_list } from "gpui-base";
-import { spaces, panes, focused, exec, readTextFile, watchFolder, theme, settings, window, props } from "herdr";
+import { spaces, panes, focused, exec, readTextFile, watchFolder, theme, settings, window, props, run, openOverlay, closeOverlay, shared, setShared } from "herdr";
+import { menuItems, fullPath, diffKey, viewerTab } from "./change-menu.js";
+
+// steward: which center tab shows which file's diff, per space (see viewerTab).
+const DIFFS = "steward-changes.diffs";
 
 // The panels share data in one VM, but their host tasks belong to separate copies.
 const scans = globalThis[Symbol.for("herdr.repoStatus.v2")] ??= new Map();
@@ -90,6 +94,9 @@ function diffRows(lines) {
 
 export default class Changes extends View {
   init(_props, cx) {
+    // steward: the same mod draws the right-click menu when opened as a popup with props.menu.
+    this.menu = props()?.menu ?? null;
+    if (this.menu) { this.menuError = ""; return; }
     this.files = []; this.rows = []; this.longest = 0; this.gutterChars = 4; this.message = ""; this.handle = cx.focus_handle();
     this.input = InputState.new({ placeholder: "Commit message" });
     this.input.on("change", (_e, cx) => {
@@ -293,7 +300,41 @@ export default class Changes extends View {
       .child(div().flex_1().min_w(0).truncate().child(text));
   }
 
+  // steward: the right-click menu, as a popup at the pointer.
+  openMenu(path) {
+    if (!this.root) return;
+    const items = menuItems();
+    openOverlay({ mod: "steward-changes", kind: "popup", width: 220, height: 30 + items.length * 30,
+      props: { menu: { root: this.root, path, on: this.on ?? null, space: spaces().find((s) => s.active)?.id } } });
+  }
+
+  // Click handlers fail silently in Herdr: every action reports its own error in the menu.
+  menuPick(id, cx) {
+    const { root, path, on, space } = this.menu;
+    try {
+      if (id === "copy") cx.write_to_clipboard(fullPath(root, path));
+      if (id === "diff") {
+        const tabs = spaces().find((s) => s.id === space)?.tabs ?? [];
+        const r = viewerTab(tabs, shared(DIFFS) ?? {}, space, diffKey(on, root, path), `${path.split("/").pop()} · diff`);
+        setShared(DIFFS, r.known);
+        if (r.select) run("tab.select", { id: r.select });
+        else run("tab.new", { space, name: r.create, mod: "steward-diff", props: { root, path, on } });
+      }
+      closeOverlay(props()?.overlay);
+    } catch (e) { this.menuError = String(e?.message ?? e); cx.notify(); }
+  }
+
+  renderMenu() {
+    const t = theme();
+    return v_flex().id("changes-menu").size_full().p(6).gap(2).bg(t.popover).text_size(13).text_color(t.foreground)
+      .children(menuItems().map((item) =>
+        div().id(`changes-menu-${item.id}`).h(28).flex_none().px(10).flex().items_center().rounded(6).cursor_pointer()
+          .hover((s) => s.bg(t.hover)).on_click((_e, cx) => this.menuPick(item.id, cx)).child(item.label)))
+      .when(Boolean(this.menuError), (el) => el.child(div().px(10).text_size(11).text_color(t.blocked).selectable().child(this.menuError)));
+  }
+
   render(cx) {
+    if (this.menu) return this.renderMenu();
     if (key() !== this.context?.key) this.refresh(cx);
     else this.refreshIfDue(cx);
     const t = theme(), size = settings().font_size, add = this.files.reduce((n, f) => n + f.add, 0), del = this.files.reduce((n, f) => n + f.del, 0);
@@ -316,6 +357,8 @@ export default class Changes extends View {
         .child(v_flex().id("changes-list").absolute().inset_0().overflow_y_scroll().p(6).children(this.files.map((f) => {
         const parts = f.path.split("/"), name = parts.pop();
         return h_flex().id(`change-${f.path}`).h(28).flex_none().px(8).gap(8).items_center().rounded(7).cursor_pointer().when(this.open === f.path, (e) => e.bg(t.selected)).hover((s) => s.bg(t.hover)).on_click((_e, cx) => this.pick(f.path, cx))
+          // steward: right-click opens the menu; the left click still previews in the panel.
+          .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); this.openMenu(f.path); })
           .child(div().w(14).text_size(11).text_color(f.status === "A" ? t.ansi2 : f.status === "D" ? t.ansi1 : f.status === "U" ? t.ansi1 : t.blocked).child(f.status))
           .child(h_flex().flex_1().min_w(0).child(div().text_color(t.dim).truncate().child(parts.length ? parts.join("/") + "/" : "")).child(div().max_w(260).min_w(0).truncate().child(name)))
           .when(f.add > 0, (e) => e.child(div().text_size(11).text_color(t.ansi2).child(`+${f.add}`))).when(f.del > 0, (e) => e.child(div().text_size(11).text_color(t.ansi1).child(`−${f.del}`)));
