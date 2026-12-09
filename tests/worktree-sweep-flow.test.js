@@ -139,6 +139,8 @@ test("removeRow refuses a worktree that is no longer listed", async () => {
   const r = await removeRow(io, cleanRow);
   assert.equal(r.ok, false);
   assert.match(r.error, /no longer a worktree/);
+  assert.equal(r.gone, true);
+  assert.ok(!io.calls.some((c) => c.line.includes("worktree remove")));
 });
 
 test("removeRow removes with the exact path and no --force", async () => {

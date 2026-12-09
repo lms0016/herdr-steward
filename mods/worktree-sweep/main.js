@@ -17,6 +17,8 @@ const ago = (ms) => {
   return !isFinite(d) ? "" : d < 1 ? "today" : d < 30 ? `${Math.floor(d)}d` : d < 365 ? `${Math.floor(d / 30)}mo` : `${Math.floor(d / 365)}y`;
 };
 const needsFetch = (row) => (row.reasons ?? []).some((r) => r === "Not merged" || r === "Merge state unknown");
+// The set Remove all clean would remove, as one comparable string.
+const pathsOf = (rows) => rows.map((r) => r.path).sort().join("\n");
 const status = (row) => (row.prunable ? "folder missing" : row.removable ? "merged" : (row.reasons ?? [])[0] ?? "");
 
 export default class WorktreeSweep extends View {
@@ -29,6 +31,7 @@ export default class WorktreeSweep extends View {
     this.scanning = false;
     this.busy = {};         // path or "repo:<main>" -> label while an action runs
     this.confirmAt = 0;     // when Remove all clean was first clicked
+    this.confirmPaths = ""; // pathsOf the rows it offered then
     this.handle = cx.focus_handle();
     this.handle.focus();
     // `herdr-app check` runs init for real: don't run git there.
@@ -49,8 +52,11 @@ export default class WorktreeSweep extends View {
   }
 
   // Click handlers fail silently in Herdr: every action reports its own errors here.
+  // Actions and the scan never overlap: the scan replaces every row when it ends, so an
+  // action finishing during it would be undone, and one started before it ends would work
+  // from the stale list saved last time.
   act(key, label, cx, fn) {
-    if (this.busy[key]) return;
+    if (this.busy[key] || this.scanning) return;
     this.busy = { ...this.busy, [key]: label };
     this.error = "";
     cx.notify();
@@ -68,7 +74,7 @@ export default class WorktreeSweep extends View {
   }
 
   scan(cx) {
-    if (this.scanning) return;
+    if (this.scanning || Object.keys(this.busy).length) return;
     this.scanning = true;
     this.error = "";
     cx.notify();
@@ -99,22 +105,28 @@ export default class WorktreeSweep extends View {
     this.rows = sortRows(this.rows.map((r) => (r.path === row.path ? row : r)));
   }
 
+  // Applies a removeRow result to the list; returns the error to show, or "".
+  applyRemove(row, r) {
+    if (r.ok || r.gone) this.rows = this.rows.filter((x) => x.path !== row.path);
+    else if (r.row) this.replace(r.row);
+    return r.ok ? "" : `${row.repo} ${row.branch ?? ""}: ${r.error}`;
+  }
+
   remove(row, cx) {
     this.act(row.path, "Removing…", cx, async () => {
-      const r = await removeRow(this.io(), row);
-      if (r.ok) this.rows = this.rows.filter((x) => x.path !== row.path);
-      else {
-        if (r.row) this.replace(r.row);
-        this.error = `${row.repo} ${row.branch ?? ""}: ${r.error}`;
-      }
+      this.error = this.applyRemove(row, await removeRow(this.io(), row));
     });
   }
 
   removeAll(cx) {
     const targets = this.rows.filter((r) => r.removable && !r.space);
-    if (!targets.length) return;
-    if (Date.now() - this.confirmAt > CONFIRM_MS) {
+    if (!targets.length || this.scanning) return;
+    // The second click removes only what the first one offered: if the set changed in
+    // between, this click asks again with the new count.
+    const paths = pathsOf(targets);
+    if (Date.now() - this.confirmAt > CONFIRM_MS || paths !== this.confirmPaths) {
       this.confirmAt = Date.now();
+      this.confirmPaths = paths;
       cx.timer.after(CONFIRM_MS, (cx) => cx.notify());
       cx.notify();
       return;
@@ -123,12 +135,8 @@ export default class WorktreeSweep extends View {
     this.act("all", "Removing…", cx, async () => {
       const failed = [];
       for (const row of targets) {
-        const r = await removeRow(this.io(), row);
-        if (r.ok) this.rows = this.rows.filter((x) => x.path !== row.path);
-        else {
-          if (r.row) this.replace(r.row);
-          failed.push(`${row.repo} ${row.branch ?? ""}: ${r.error}`);
-        }
+        const error = this.applyRemove(row, await removeRow(this.io(), row));
+        if (error) failed.push(error);
       }
       if (failed.length) this.error = failed.join("\n");
     });
@@ -159,8 +167,9 @@ export default class WorktreeSweep extends View {
   render() {
     const t = theme();
     const clean = this.rows.filter((r) => r.removable && !r.space);
-    const confirming = Date.now() - this.confirmAt <= CONFIRM_MS;
+    const confirming = Date.now() - this.confirmAt <= CONFIRM_MS && pathsOf(clean) === this.confirmPaths;
     const busyAll = Boolean(this.busy.all);
+    const busyAny = Object.keys(this.busy).length > 0;
 
     const button = (id, label, onClick, { primary = false, disabled = false } = {}) =>
       div()
@@ -181,11 +190,13 @@ export default class WorktreeSweep extends View {
     const row = (r, i) => {
       const repoBusy = this.busy[`repo:${r.main}`];
       const busy = this.busy[r.path] ?? repoBusy;
-      const disabled = Boolean(busy) || busyAll;
+      // Open only opens a space, so it stays usable during a scan; the rest change the list.
+      const openDisabled = Boolean(busy) || busyAll;
+      const disabled = openDisabled || this.scanning;
       const pruneCount = this.rows.filter((x) => x.main === r.main && x.prunable).length;
       const buttons = [];
       if (r.removable && !r.space) buttons.push(button(`ws-rm-${i}`, this.busy[r.path] ?? "Remove", (cx) => this.remove(r, cx), { primary: true, disabled }));
-      if (!r.prunable) buttons.push(button(`ws-open-${i}`, "Open", () => this.open(r), { disabled }));
+      if (!r.prunable) buttons.push(button(`ws-open-${i}`, "Open", () => this.open(r), { disabled: openDisabled }));
       if (needsFetch(r)) buttons.push(button(`ws-fetch-${i}`, repoBusy ?? "Fetch & recheck", (cx) => this.fetch(r.main, cx), { disabled }));
       if (r.prunable) buttons.push(button(`ws-prune-${i}`, repoBusy ?? `Prune ${pruneCount} in ${r.repo}`, (cx) => this.prune(r.main, cx), { disabled }));
       const word = status(r);
@@ -231,9 +242,9 @@ export default class WorktreeSweep extends View {
         .child(div().text_size(11).text_color(t.dim).child(`${this.root ?? ""} · as of last fetch`)))
       .child(h_flex().items_center().gap(8)
         .child(button("ws-all", busyAll ? this.busy.all : confirming ? `Remove ${clean.length} worktrees? Click again` : `Remove all clean (${clean.length})`,
-          (cx) => this.removeAll(cx), { primary: true, disabled: clean.length === 0 || busyAll }))
+          (cx) => this.removeAll(cx), { primary: true, disabled: clean.length === 0 || busyAll || this.scanning }))
         .child(div().flex_1())
-        .child(button("ws-rescan", this.scanning ? "Scanning…" : "Rescan", (cx) => this.scan(cx), { disabled: this.scanning || busyAll })))
+        .child(button("ws-rescan", this.scanning ? "Scanning…" : "Rescan", (cx) => this.scan(cx), { disabled: this.scanning || busyAny })))
       .children(this.errors.map((e) => div().selectable().text_size(12).text_color(t.blocked).child(e)))
       .when(Boolean(this.error), (el) => el.child(div().selectable().text_size(12).text_color(t.blocked).child(this.error)))
       .child(
