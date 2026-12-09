@@ -4,6 +4,7 @@ import { v_flex, h_flex, Editor, EditorState } from "gpui-base";
 import { spaces, panes, focused, exec, readTextFile, watchFolder, theme, settings, window, props, run, openOverlay, closeOverlay, shared, setShared } from "herdr";
 import { menuItems, revealCommand, revealError, localPath, viewerTab } from "./file-menu.js";
 import { folderFor } from "./place.js";
+import { repoPlace, statusMarks } from "./marks.js";
 
 // steward: the last folder a terminal gave each space and its machine, shared by every copy in
 // this VM. v2: entries became { folder, on }; a new key keeps a running VM's old strings out.
@@ -192,12 +193,13 @@ export default class Files extends View {
           if (!this.current(context)) return;
           await this.loadFolder(path, context);
         }
-        const top = await exec("git", ["rev-parse", "--show-toplevel"], { cwd, on }).catch(() => null);
+        const top = await exec("git", ["rev-parse", "--show-toplevel", "--show-prefix"], { cwd, on }).catch(() => null);
         if (!this.current(context)) return;
-        const marks = {};
+        let marks = {};
         let covered = dirtyAtListing;
         if (top?.code === 0) {
-          const root = top.stdout.trim();
+          // steward: marks are keyed below the folder (see marks.js), not by absolute path.
+          const { root, prefix } = repoPlace(top.stdout);
           const scan = await repoStatus(root, on, request, cx, () => this.context === context);
           if (!scan || !this.current(context)) return;
           const { status, started, pollAt, watchAt } = scan;
@@ -206,10 +208,7 @@ export default class Files extends View {
           context.watchAt = watchAt;
           covered = Math.min(dirtyAtListing, started);
           if (request.urgent && request.after > started) context.catchUp = true;
-          if (status?.code === 0) for (const entry of status.stdout.split("\0").filter(Boolean).slice(0, TOTAL)) {
-            const xy = entry.slice(0, 2);
-            marks[under(root, entry.slice(3))] = xy === "??" || xy.includes("A") ? "A" : xy.includes("U") ? "U" : xy.includes("D") ? "D" : "M";
-          }
+          if (status?.code === 0) marks = statusMarks(status.stdout, prefix, TOTAL);
         } else {
           context.watchAt = Date.now();
         }
@@ -268,7 +267,7 @@ export default class Files extends View {
     if (out.length >= TOTAL || depth > 40) return out;
     for (const entry of this.entries.get(prefix) ?? []) {
       if (out.length >= TOTAL) break;
-      const path = prefix ? `${prefix}/${entry.name}` : entry.name, open = this.folders.has(path), mark = this.marks[under(this.root, path)];
+      const path = prefix ? `${prefix}/${entry.name}` : entry.name, open = this.folders.has(path), mark = this.marks[path];
       out.push(h_flex().id(`file-${path}`).h(28).flex_none().pl(8 + depth * 18).pr(8).gap(7).items_center().rounded(7).cursor_pointer().hover(s => s.bg(t.hover))
         .on_click((_e, cx) => entry.dir ? this.toggle(path, cx) : this.show(path, cx))
         // steward: files get a right-click menu; folders keep only the left click.
