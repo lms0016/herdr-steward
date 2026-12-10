@@ -29,13 +29,22 @@ test("viewerTab answers the same as steward-files' copy", () => {
     { id: "t2", name: "zsh", named: false },
     { id: "t3", name: "b.js", named: true },
   ];
+  const all = new Set(["t1", "t2", "t3"]);
   const cases = [
-    [tabs, { "s1/a.js": "k1" }, "s1", "k1", "a.js"],
-    [tabs, { "s1/a.js": "k1" }, "s1", "k2", "a.js"],
-    [tabs, { "s1/gone": "k9", "s2/x": "k8" }, "s1", "k3", "c.js"],
-    [[], {}, "s1", "k1", "a.js"],
+    [tabs, { "s1/a.js": "k1" }, "s1", "k1", "a.js", all],
+    [tabs, { "s1/a.js": "k1" }, "s1", "k2", "a.js", all],
+    [tabs, { "s1/gone": "k9", "s2/x": "k8" }, "s1", "k3", "c.js", all],
+    [[], {}, "s1", "k1", "a.js", new Set()],
+    // t1 is named like the closed diff tab but holds no steward-diff pane.
+    [tabs, { "s1/a.js": "k1", "s1/b.js": "k2" }, "s1", "k1", "a.js", new Set(["t3"])],
   ];
   for (const args of cases) {
     assert.deepEqual(viewerTab(...structuredClone(args)), filesViewerTab(...structuredClone(args)));
   }
+});
+
+test("viewerTab does not select a non-diff tab later named like a closed diff tab", () => {
+  const tabs = [{ id: "t1", name: "a.js · diff", named: true }];
+  const r = viewerTab(tabs, { "s1/a.js · diff": "k1" }, "s1", "k1", "a.js · diff", new Set());
+  assert.deepEqual(r, { create: "a.js · diff (2)", known: { "s1/a.js · diff (2)": "k1" } });
 });

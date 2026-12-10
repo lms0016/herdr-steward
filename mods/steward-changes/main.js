@@ -315,7 +315,8 @@ export default class Changes extends View {
       if (id === "copy") cx.write_to_clipboard(fullPath(root, path));
       if (id === "diff") {
         const tabs = spaces().find((s) => s.id === space)?.tabs ?? [];
-        const r = viewerTab(tabs, shared(DIFFS) ?? {}, space, diffKey(on, root, path), `${path.split("/").pop()} · diff`);
+        const diffs = new Set(panes().filter((p) => p.mod === "steward-diff").map((p) => p.tab));
+        const r = viewerTab(tabs, shared(DIFFS) ?? {}, space, diffKey(on, root, path), `${path.split("/").pop()} · diff`, diffs);
         setShared(DIFFS, r.known);
         if (r.select) run("tab.select", { id: r.select });
         else run("tab.new", { space, name: r.create, mod: "steward-diff", props: { root, path, on } });
