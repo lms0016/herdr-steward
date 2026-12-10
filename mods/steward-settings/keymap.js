@@ -209,3 +209,16 @@ export function actionLabel(action) {
   const name = (at < 0 ? action : action.slice(0, at)).replace(/[._]/g, " ");
   return at < 0 ? name : `${name} ${action.slice(at + 1)}`;
 }
+
+// The mods (by name) that no section of the map opens, as "mod.open:<name>" or as
+// { command: "mod.open", args: { name } }. Order follows `names`.
+export function unboundMods(map, names) {
+  const opened = new Set();
+  for (const section of Object.values(map ?? {})) {
+    for (const action of Object.values(section ?? {})) {
+      if (typeof action === "string" && action.startsWith("mod.open:")) opened.add(action.slice(9));
+      else if (action?.command === "mod.open" && action.args?.name) opened.add(action.args.name);
+    }
+  }
+  return names.filter((n) => !opened.has(n));
+}
