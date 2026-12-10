@@ -1,11 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import {
   normalizeChord, chordFromEvent, isTerminalKey, parseKeysFile, classify, autoFill,
   findConflict, rebind, addKey, removeKey, restore, serialize, actionLabel,
-  sectionChoices, filterChoices, choiceValue, defaultsFile, snapshotProblem,
+  sectionChoices, filterChoices, choiceValue, defaultsFile, snapshotProblem, unboundMods,
 } from "../mods/steward-settings/keymap.js";
+import { STEWARD_MODS, DESCRIPTIONS } from "../mods/steward-settings/descriptions.js";
 
 const D = [
   { section: "global", keys: "ctrl-shift-t", action: "tab.new" },
@@ -282,4 +283,28 @@ test("the committed snapshots are trusted on their own platform only", () => {
   }
   assert.ok(read("macos").keys.some((k) => k.keys.startsWith("cmd-")));
   assert.ok(!read("windows").keys.some((k) => k.keys.startsWith("cmd-")));
+});
+
+test("unboundMods lists mods no section opens, string or object form", () => {
+  const mods = ["pinpoint", "snip", "worktree-sweep", "repo-open"];
+  const map = {
+    global: { "ctrl-f12": "mod.open:pinpoint", "ctrl-x": "mod.open:pinpoint-extra" },
+    "layout:steward-main": { "ctrl-y": { command: "mod.open", args: { name: "snip" } } },
+  };
+  assert.deepEqual(unboundMods(map, mods), ["worktree-sweep", "repo-open"]);
+  assert.deepEqual(unboundMods(null, mods), mods);
+  assert.deepEqual(unboundMods({ global: { a: "mod.open:snip", b: "mod.open:pinpoint", c: "mod.open:worktree-sweep", d: "mod.open:repo-open" } }, mods), []);
+});
+
+test("every overlay mod in the repo is listed in STEWARD_MODS with its palette title", () => {
+  const root = new URL("../mods/", import.meta.url);
+  const overlay = {};
+  for (const name of readdirSync(root)) {
+    let m;
+    try { m = JSON.parse(readFileSync(new URL(`${name}/mod.json`, root), "utf8")); } catch { continue; }
+    if (m.overlay) overlay[name] = m.palette?.[0]?.title ?? null;
+  }
+  assert.deepEqual(Object.keys(STEWARD_MODS).sort(), Object.keys(overlay).sort());
+  for (const [name, title] of Object.entries(overlay)) assert.equal(STEWARD_MODS[name].palette ?? null, title, name);
+  for (const [name, m] of Object.entries(STEWARD_MODS)) assert.equal(DESCRIPTIONS[`mod.open:${name}`], m.about);
 });

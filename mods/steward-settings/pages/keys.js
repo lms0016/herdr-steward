@@ -9,9 +9,9 @@ import { appHome, checking, commands, layouts, readTextFile, theme, updates, win
 import {
   chordFromEvent, isTerminalKey, parseKeysFile, classify, autoFill,
   findConflict, rebind, addKey, removeKey, restore, serialize, actionLabel,
-  sectionChoices, filterChoices, choiceValue, defaultsFile, snapshotProblem,
+  sectionChoices, filterChoices, choiceValue, defaultsFile, snapshotProblem, unboundMods,
 } from "../keymap.js";
-import { DESCRIPTIONS } from "../descriptions.js";
+import { DESCRIPTIONS, STEWARD_MODS } from "../descriptions.js";
 
 // The home's own separator: a Windows home has backslashes, a macOS one has none.
 const join = (...parts) => {
@@ -132,6 +132,18 @@ export default class KeysPage extends View {
     if (e.chord === e.key) { this.edit = null; cx.notify(); return; }
     if (findConflict(this.base(), e.section, e.chord, e.key) && !e.confirm) { e.confirm = true; cx.notify(); return; }
     this.save(rebind(this.base(), e.section, e.key, e.chord), `${e.key} is now ${e.chord}`, cx);
+  }
+
+  // "Add key" on a Not bound row: the add row, ready to record a key for that mod.
+  startAddFor(name, cx) {
+    const action = `mod.open:${name}`;
+    this.adding = { chord: null, confirm: false, list: null, hi: 0, picked: "global" };
+    if (this.addSection.value() !== "global") this.addSection.set_value("global");
+    this.adding.picked = action;
+    this.addAction.set_value(action);
+    this.adding.list = null;
+    this.addRecordHandle.focus();
+    cx.notify();
   }
 
   openList(which) {
@@ -308,6 +320,20 @@ export default class KeysPage extends View {
         .child(alreadyUsed());
     };
 
+    // herdr-steward's own mods with no key at all, and how else each can be opened.
+    const unbound = readOnly ? [] : unboundMods(this.base(), Object.keys(STEWARD_MODS));
+    const entry = (m) => [m.palette && `palette: ${m.palette}`, m.also].filter(Boolean).join(" · ");
+    const notBound = () => v_flex().gap(1).px(8).py(6).rounded(8).border_1().border_color(t.border)
+      .child(div().text_size(11.5).font_medium().text_color(t.working).child("Not bound: these mods have no key"))
+      .children(unbound.map((name) => {
+        const m = STEWARD_MODS[name];
+        return h_flex().id(`ss-unbound-${name}`).h(28).gap(10).items_center()
+          .child(div().w(130).flex_none().text_color(t.foreground).child(name))
+          .child(div().flex_1().min_w(0).truncate().text_size(12).text_color(t.dim).child(m.about))
+          .child(div().flex_none().text_size(12).text_color(entry(m) ? t.dim : t.working).child(entry(m) || "Only by a key"))
+          .child(button(`ss-unbound-add-${name}`, "Add key", (cx) => this.startAddFor(name, cx), t.accent));
+      }));
+
     return v_flex().size_full().min_h(0).gap(10).text_size(13)
       .child(h_flex().items_center().gap(10)
         .child(div().text_size(15).font_semibold().text_color(t.foreground).child("Keys"))
@@ -315,6 +341,7 @@ export default class KeysPage extends View {
       .when(Boolean(this.error), (el) => el.child(div().text_color(t.blocked).child(`keys.json can't be read: ${this.error}. Fix it by hand; nothing here is saved.`)))
       .when(Boolean(this.stale), (el) => el.child(div().text_color(t.working).child(this.stale)))
       .when(Boolean(this.notice), (el) => el.child(div().text_color(t.done).child(this.notice)))
+      .when(unbound.length > 0, (el) => el.child(notBound()))
       .child(box(this.search, 320).h(32))
       .child(v_flex().flex_1().min_h(0).overflow_y_scrollbar().gap(10)
         .children(sections.map((s) => v_flex().gap(1)
