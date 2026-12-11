@@ -46,6 +46,8 @@ The chat view only runs after its tab has been shown once, so after a Herdr rest
 - [ ] **Step 2:** In the normal home, start a node script with `hc run --bg --keep --no-parent` that prints an OSC 7501 `working` then, after 10 s, `blocked`: (a) without labels, (b) with `--label herdr.space=<id> --label herdr.tab=<id>` of an existing tab. Watch whether Herdr toasts/sounds, and in (b) whether a pane appears in that tab (`herdr-app ls`, `herdr-app shot`).
 - [ ] **Step 3:** Write one line under this task: which variant notifies, and whether it adds a visible pane. Decision rule: if (a) notifies, Task 5 prints the status lines and Task 7 keeps `notify()` only as a fallback; if only (b) does, Task 6 starts the runner with the chat tab's labels (the runner terminal becomes a pane of the chat tab beside the chat view; closing that pane ends the runner, which `ensureRunner` restarts on reopen, so the README says so); if neither, keep the plan as written and README states that notifications need the chat tab to have been opened since Herdr started.
 
+**Result (2026-12-11, C1, Herdr 0.1.21):** (a) the status reaches herdr-core (`hc get` shows `blocked`) but Herdr shows no toast and no "Needs you" entry. (b) works: Herdr toasts, the sidebar lists it under "Needs you", and the runner appears as an adopted pane (`adopt:p:<t>`) in that tab. → Task 6 starts the runner with `--label herdr.space=<space> --label herdr.tab=<chat tab>`; Task 5 prints OSC 7501 (`ESC ] 7501 ; state=<s>:app=steward-chat[:kind=question:msg=<base64>] ESC \`): `working` while a member runs, `blocked` (kind `question`, msg = reason) on `waiting`/`stuck`, `done` on `ended`, `idle` on `paused`. Task 7 drops its own `notify()` calls.
+
 ### Task 1: Turn order (`turns.js`)
 
 **Files:**
