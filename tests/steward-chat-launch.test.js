@@ -313,3 +313,50 @@ test("listDiscussions really reads doc/chat/*.json, newest first", async () => {
     fs.rmSync(repo, { recursive: true, force: true });
   }
 });
+
+// ---------------------------------------------------------------- fix round 1
+
+test("ensureRunner refuses to start without both labels", async () => {
+  for (const where of [undefined, { space: "s1" }, { tab: "tab9" }]) {
+    const io = fakeIo();
+    const r = await ensureRunner(io, STATE_PATH, state(), where);
+    assert.equal(r.ok, false);
+    assert.deepEqual(io.calls, []);
+  }
+});
+
+test("openChat selects an existing chat tab of the same name instead of opening another", async () => {
+  const io = fakeIo({ spaces: [{ id: "s1", machine: null, folder: "D:\\work\\hub", tabs: [{ id: "tab1", name: "1" }, { id: "tab5", name: "💬 Topic" }] }] });
+  const r = await openChat(io, { space: "s1", title: "Topic", state: STATE_PATH });
+  assert.deepEqual(r, { ok: true, tab: "tab5" });
+  assert.deepEqual(io.calls, [["run", "tab.select", { id: "tab5" }]]);
+});
+
+test("reopenDiscussion of a live discussion selects its tab and starts nothing", async () => {
+  const io = fakeIo({
+    spaces: [{ id: "s1", machine: null, folder: "D:\\work\\hub", tabs: [{ id: "tab5", name: "💬 Topic" }] }],
+    files: { [STATE_PATH]: JSON.stringify(state({ runner: { id: "r", beat: NOW - 2000 } })) },
+  });
+  const r = await reopenDiscussion(io, STATE_PATH, "s1");
+  assert.deepEqual(r, { ok: true, state: STATE_PATH, tab: "tab5" });
+  assert.deepEqual(io.calls.map((c) => c[0] === "run" ? `run ${c[1]}` : c[0]), ["read", "run tab.select"]);
+});
+
+test("startDiscussion keeps the state path when the runner fails, so a retry can reopen it", async () => {
+  const io = fakeIo({
+    execQueue: [ok({ state: STATE_PATH })],
+    hcQueue: [ok({}), ok({}), { code: 1, stdout: "", stderr: "boom" }],
+    files: { [STATE_PATH]: JSON.stringify(state()) },
+  });
+  const r = await startDiscussion(io, { repo: "D:\\work\\hub", topic: "Topic", members: [{ folder: "D:\\work\\hub", source: "claude" }], rounds: 3, scribe: "hub" }, "s1");
+  assert.equal(r.ok, false);
+  assert.equal(r.state, STATE_PATH);
+  assert.match(r.error, /boom/);
+});
+
+test("startDiscussion keeps the state path when the chat tab cannot be found", async () => {
+  const io = fakeIo({ newTab: null, execQueue: [ok({ state: STATE_PATH })], files: { [STATE_PATH]: JSON.stringify(state()) } });
+  const r = await startDiscussion(io, { repo: "D:\\work\\hub", topic: "Topic", members: [{ folder: "D:\\work\\hub", source: "claude" }], rounds: 3, scribe: "hub" }, "s1");
+  assert.equal(r.ok, false);
+  assert.equal(r.state, STATE_PATH);
+});

@@ -70,6 +70,8 @@ export async function createDiscussion(io, form) {
 export async function ensureRunner(io, statePath, state, where) {
   if (state.status === "ended") return { ok: true };
   if (now(io) - Number(state.runner?.beat ?? 0) < STALE_MS) return { ok: true };
+  // Without both labels Herdr would not adopt the runner into the chat tab.
+  if (!where?.space || !where?.tab) return { ok: false, error: "No chat tab to start the runner in." };
   const name = runnerName(state);
   // A terminal that came back from a reboot as a bare shell keeps the name: clear it first.
   for (const cmd of ["kill", "rm"]) {
@@ -79,11 +81,9 @@ export async function ensureRunner(io, statePath, state, where) {
       // nothing to clear
     }
   }
-  const labels = where?.space && where?.tab
-    ? ["--label", `herdr.space=${where.space}`, "--label", `herdr.tab=${where.tab}`]
-    : [];
   const args = [
-    "run", "--bg", "--keep", "--no-parent", "--json", ...labels,
+    "run", "--bg", "--keep", "--no-parent", "--json",
+    "--label", `herdr.space=${where.space}`, "--label", `herdr.tab=${where.tab}`,
     "--name", name, "--cwd", state.repo,
     "--", "node", runnerPath(io.appHome), "run", statePath,
   ];
@@ -96,13 +96,22 @@ export async function ensureRunner(io, statePath, state, where) {
   }
 }
 
-const tabIds = (io, space) => new Set((io.spaces().find((s) => s.id === space)?.tabs ?? []).map((t) => t.id));
+const tabsOf = (io, space) => io.spaces().find((s) => s.id === space)?.tabs ?? [];
+const tabIds = (io, space) => new Set(tabsOf(io, space).map((t) => t.id));
+export const chatTabName = (title) => "💬 " + title;
 
 // `run("tab.new")` gives back no id: the new tab is the one that wasn't in the space before.
 // With focus: true it is also the focused tab, the fallback when the list hasn't caught up.
+// A tab of that name already in the space is selected instead, so a live runner adopted
+// there stays with the chat view.
 export async function openChat(io, { space, title, state }) {
+  const existing = tabsOf(io, space).find((t) => t.name === chatTabName(title));
+  if (existing) {
+    io.run("tab.select", { id: existing.id });
+    return { ok: true, tab: existing.id };
+  }
   const before = tabIds(io, space);
-  io.run("tab.new", { space, name: "💬 " + title, mod: "steward-chat", props: { state }, focus: true });
+  io.run("tab.new", { space, name: chatTabName(title), mod: "steward-chat", props: { state }, focus: true });
   for (let i = 0; i < 10; i++) {
     const added = [...tabIds(io, space)].find((id) => !before.has(id));
     if (added) return { ok: true, tab: added };
@@ -123,10 +132,12 @@ async function readState(io, statePath) {
 }
 
 // The start form's Start button: new discussion -> chat tab -> runner in that tab.
+// Once the discussion exists, the answer carries `state` even on failure, so a retry
+// reopens it instead of creating a second one.
 export async function startDiscussion(io, form, space) {
   const made = await createDiscussion(io, form);
   if (!made.ok) return made;
-  return open(io, made.state, space);
+  return { ...(await open(io, made.state, space)), state: made.state };
 }
 
 // A click on an earlier discussion: chat tab, and the runner unless it ended.
@@ -142,8 +153,9 @@ async function open(io, statePath, space) {
   return { ok: true, state: statePath, tab: chat.tab };
 }
 
-// Lists doc/chat/*.json under the repo, newest first. Run through node because a mod's
-// fs may only read inside the home folder; the repo path is argv[1], never part of the code.
+// Lists doc/chat/*.json under the repo, newest first. Run through node because the mod API
+// cannot list a directory outside the home folder (`herdr` only reads single files, and
+// fs/promises reads only under home); the repo path is argv[1], never part of the code.
 const LIST_SCRIPT = [
   "const fs = require('fs'), p = require('path');",
   "const d = p.join(process.argv[1], 'doc', 'chat');",

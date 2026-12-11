@@ -36,6 +36,7 @@ export default class StartView extends View {
     this.earlier = null;  // null while loading
     this.busy = false;
     this.error = "";
+    this.created = null;  // state path of the discussion this form already created
 
     this.handle.focus();
     cx.timer.after(100, () => this.topic.focus());
@@ -110,6 +111,8 @@ export default class StartView extends View {
       const members = this.filled();
       if (!this.node?.ok) return this.fail(this.node?.error ?? "Still checking for node…", cx);
       if (!this.space) return this.fail("Open a space on this computer first.", cx);
+      // Created already, but the tab or runner failed: retry that one, never a second discussion.
+      if (this.created) return this.reopen({ state: this.created }, cx);
       if (!this.repo) return this.fail("Choose the main repo.", cx);
       if (!topic) return this.fail("A topic is required.", cx);
       if (!members.length) return this.fail("Add at least one member with a folder.", cx);
@@ -122,6 +125,11 @@ export default class StartView extends View {
           const r = await startDiscussion(this.io(cx), form, this.space);
           if (r.ok) return this.close();
           this.error = r.error;
+          if (r.state) {
+            this.created = r.state;
+            this.error = `${r.error} Start again to retry this discussion.`;
+            cx.spawn(async (cx) => this.loadEarlier(cx));
+          }
         } catch (e) {
           this.error = String(e?.message ?? e);
         }
@@ -261,7 +269,7 @@ export default class StartView extends View {
                 .bg(t.solid ?? t.accent).text_color(t.solid_foreground ?? "#ffffff")
                 .when(Boolean(canStart), (el) => el.cursor_pointer().hover((s) => s.opacity(0.88)).on_click((_e, cx) => this.start(cx)))
                 .when(!canStart, (el) => el.opacity(0.6))
-                .child(this.busy ? "Starting…" : "Start")))
+                .child(this.busy ? "Starting…" : this.created ? "Retry" : "Start")))
             .child(div().h(1).flex_none().bg(t.border))
             .child(div().text_size(12).text_color(t.muted).child("Earlier discussions in this repo"))
             .when(earlier === null && !nodeMissing, (el) => el.child(div().px(8).text_size(12).text_color(t.dim).child("Loading…")))
