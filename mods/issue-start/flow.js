@@ -82,7 +82,8 @@ export async function startIssue(io, repo, issue) {
 
   const listed = await git(io, repo.main, ["worktree", "list", "--porcelain"]);
   if (!listed.ok) return listed;
-  const trees = parseWorktrees(listed.out).filter((t) => t.branch && forIssue(n)(t.branch));
+  const all = parseWorktrees(listed.out);
+  const trees = all.filter((t) => t.branch && forIssue(n)(t.branch));
   if (trees.length > 1) return fail(`Issue #${n} has more than one worktree:\n${trees.map((t) => t.path).join("\n")}`);
   if (trees.length === 1) {
     const path = trees[0].path;
@@ -100,18 +101,25 @@ export async function startIssue(io, repo, issue) {
   const local = refs.out.split(/\r?\n/).map((s) => s.trim()).filter(forIssue(n));
   if (local.length > 1) return fail(`Issue #${n} has more than one branch:\n${local.join("\n")}`);
 
-  let path;
+  const branch = local.length === 1 ? local[0] : branchName(issue);
+  const path = `${root.root}/${repo.name}/${folderName(branch)}`;
+
+  // The folder can still be a worktree after someone switched it to another branch;
+  // git would only say "already exists", so name the branch that holds it.
+  const holder = all.find((t) => same(t.path, path));
+  if (holder) {
+    const on = holder.branch ? `It is on '${holder.branch}'.` : "It is on a detached HEAD.";
+    return fail(`Issue #${n}'s folder is already a worktree on another branch:\n${holder.path}\n${on} Switch it back to '${branch}' or remove it, then try again.`);
+  }
+
   if (local.length === 1) {
-    path = `${root.root}/${repo.name}/${folderName(local[0])}`;
-    const add = await git(io, repo.main, ["worktree", "add", path, local[0]], 600_000);
+    const add = await git(io, repo.main, ["worktree", "add", path, branch], 600_000);
     if (!add.ok) return add;
   } else {
     const fetched = await git(io, repo.main, ["fetch", "origin"], 120_000);
     if (!fetched.ok) return fetched;
     const hasDevelop = await git(io, repo.main, ["rev-parse", "--verify", "--quiet", "origin/develop"]);
     const base = hasDevelop.ok ? "origin/develop" : "origin/HEAD";
-    const branch = branchName(issue);
-    path = `${root.root}/${repo.name}/${folderName(branch)}`;
     const add = await git(io, repo.main, ["worktree", "add", "-b", branch, path, base], 600_000);
     if (!add.ok) return add;
   }
