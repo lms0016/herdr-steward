@@ -4,6 +4,8 @@
 import { STALE_MS, chatTabName } from "./launch.js";
 
 export const POLL_MS = 3000;
+// An ended discussion changes only through this view's own issues run, which polls at once.
+export const ENDED_POLL_MS = 30000;
 
 export const recordPathOf = (statePath) => String(statePath).replace(/\.json$/i, ".md");
 
@@ -78,4 +80,11 @@ export function shouldEnsure(state, now, lastAttempt) {
   if (!state || state.status === "ended") return false;
   if (now - Number(state.runner?.beat ?? 0) < STALE_MS) return false;
   return now - lastAttempt >= STALE_MS;
+}
+
+// Whether this timer tick should poll: every tick unless the discussion has ended, then every
+// ENDED_POLL_MS; `force` (after this view's own command) always polls.
+export function pollDue(state, now, lastPoll, force) {
+  if (force || state?.status !== "ended") return true;
+  return now - lastPoll >= ENDED_POLL_MS;
 }

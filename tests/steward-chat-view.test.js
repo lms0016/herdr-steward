@@ -17,6 +17,8 @@ import {
   todoRows,
   issuesText,
   conclusionBody,
+  entryKeys,
+  waitingHint,
 } from "../mods/steward-chat/chat-model.js";
 
 function state(over = {}) {
@@ -132,4 +134,29 @@ test("issuesText: numbers, pending warnings, errors", () => {
 test("conclusionBody drops the to-do section", () => {
   assert.equal(conclusionBody("已決定：\n\nA\n\n尚未解決：\n\nB\n\n待辦：\n\n- [ ] **T** (hub)"), "已決定：\n\nA\n\n尚未解決：\n\nB");
   assert.equal(conclusionBody("已決定：\n\nA"), "已決定：\n\nA");
+});
+
+test("entryLabel: member entries read <Source> @ <folder>", () => {
+  const s = state();
+  assert.equal(entryLabel({ kind: "member", who: "sta" }, s), "Gemini @ sta");
+  assert.equal(entryLabel({ kind: "member", who: "hub-copilot" }, s), "Copilot @ hub");
+  assert.equal(entryLabel({ kind: "member", who: "gone" }, s), "gone");
+  assert.equal(entryLabel({ kind: "owner", who: "owner" }, s), "You");
+  assert.equal(entryLabel({ kind: "note", who: "runner" }, s), "Note · runner");
+});
+
+test("entryKeys: content-stable and unique", () => {
+  const a = { kind: "member", who: "hub", time: "10:42", text: "x" };
+  const b = { kind: "member", who: "hub", time: "10:42", text: "x" };
+  const c = { kind: "member", who: "sta", time: "10:43", text: "y" };
+  const keys = entryKeys([a, b, c]);
+  assert.equal(new Set(keys).size, 3);
+  // Dropping an earlier, different entry does not change the others' keys.
+  assert.deepEqual(entryKeys([a, c]), [keys[0], keys[2]]);
+  assert.notEqual(entryKeys([{ ...a, text: "z" }])[0], keys[0]);
+});
+
+test("waitingHint asks for Decide only while waiting", () => {
+  assert.equal(waitingHint("waiting"), "Use Decide to send a ruling.");
+  assert.equal(waitingHint("running"), "");
 });

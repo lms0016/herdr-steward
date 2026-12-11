@@ -6,7 +6,7 @@ import { execFile } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { transition, poll, POLL_SCRIPT, recordPathOf, findChatTab, shouldEnsure } from "../mods/steward-chat/watch.js";
+import { transition, poll, POLL_SCRIPT, recordPathOf, findChatTab, shouldEnsure, pollDue, ENDED_POLL_MS } from "../mods/steward-chat/watch.js";
 import { STALE_MS, chatTabName } from "../mods/steward-chat/launch.js";
 
 const NOW = 1_800_000_000_000;
@@ -184,4 +184,14 @@ test("shouldEnsure: only a stale, unended discussion, at most once per STALE_MS"
   assert.equal(shouldEnsure(state({ runner: { beat: NOW - 1000 } }), NOW, 0), false);
   assert.equal(shouldEnsure(state({ status: "ended" }), NOW, 0), false);
   assert.equal(shouldEnsure(null, NOW, 0), false);
+});
+
+// ---------------------------------------------------------------- pollDue
+
+test("pollDue: every tick while live, every ENDED_POLL_MS once ended, always when forced", () => {
+  assert.equal(pollDue(state(), NOW, NOW - 1000, false), true);
+  assert.equal(pollDue(null, NOW, NOW - 1000, false), true);
+  assert.equal(pollDue(state({ status: "ended" }), NOW, NOW - 3000, false), false);
+  assert.equal(pollDue(state({ status: "ended" }), NOW, NOW - ENDED_POLL_MS, false), true);
+  assert.equal(pollDue(state({ status: "ended" }), NOW, NOW - 3000, true), true);
 });

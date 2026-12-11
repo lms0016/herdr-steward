@@ -2,6 +2,7 @@
 // No "herdr" imports, so Node tests can check them.
 
 import { SOURCES } from "./sources.js";
+import { folderName } from "./names.js";
 
 // Member colors, by member order: theme ansi names, so light and dark themes both work.
 export const PALETTE = ["ansi4", "ansi2", "ansi5", "ansi6", "ansi3", "ansi1"];
@@ -42,7 +43,8 @@ export function colorOf(state, entry) {
   return i < 0 ? "foreground" : PALETTE[i % PALETTE.length];
 }
 
-export function entryLabel(entry) {
+// Member entries read "<Source> @ <folder>" (as in the spec's sketch); others by role.
+export function entryLabel(entry, state) {
   switch (entry.kind) {
     case "owner": return "You";
     case "decision": return "Your ruling";
@@ -50,7 +52,10 @@ export function entryLabel(entry) {
     case "conclusion": return `Conclusion · ${entry.who}`;
     case "issues": return `Issue · ${entry.who}`;
     case "note": return `Note · ${entry.who}`;
-    default: return entry.who;
+    default: {
+      const m = (state?.members ?? []).find((x) => x.name === entry.who);
+      return m ? `${SOURCES[m.source]?.label ?? m.source} @ ${folderName(m.folder)}` : entry.who;
+    }
   }
 }
 
@@ -136,3 +141,26 @@ export function conclusionBody(text) {
   const at = lines.findIndex((l) => l.trim() === "待辦：");
   return (at < 0 ? lines : lines.slice(0, at)).join("\n").trim();
 }
+
+// A short hash of a text (djb2, base 36): element ids that change when the text changes.
+export function textHash(text) {
+  let h = 5381;
+  const s = String(text ?? "");
+  for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0;
+  return (h >>> 0).toString(36);
+}
+
+// Element ids for entries, built from their content, so one entry keeps its id when another
+// moves in or out of the list (a panel taking the latest summary, say). Repeats get -2, -3.
+export function entryKeys(entries) {
+  const seen = new Map();
+  return entries.map((e) => {
+    const base = `${e.kind}-${e.who}-${e.time}-${textHash(e.text)}`;
+    const n = (seen.get(base) ?? 0) + 1;
+    seen.set(base, n);
+    return n === 1 ? base : `${base}-${n}`;
+  });
+}
+
+// Enter while waiting never sends a ruling: it says which button does.
+export const waitingHint = (status) => (status === "waiting" ? "Use Decide to send a ruling." : "");

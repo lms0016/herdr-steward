@@ -9,10 +9,10 @@ import { v_flex, h_flex, InputState, Input, ScrollHandle, Scrollbar, TextView } 
 import { exec, hc, run, appHome, spaces, focused, theme, checking, readTextFile, window } from "herdr";
 import { runnerPath, ensureRunner } from "./launch.js";
 import { messages } from "./record.js";
-import { POLL_MS, poll, transition, findChatTab, shouldEnsure, recordPathOf } from "./watch.js";
+import { POLL_MS, poll, pollDue, transition, findChatTab, shouldEnsure, recordPathOf } from "./watch.js";
 import {
   roundText, statusText, chips, premiumText, colorOf, entryLabel, latest,
-  controls, inboxArgs, runnerAnswer, todoRows, issuesText, conclusionBody, PENDING_WARNING,
+  controls, inboxArgs, runnerAnswer, todoRows, issuesText, conclusionBody, entryKeys, textHash, waitingHint, PENDING_WARNING,
 } from "./chat-model.js";
 
 const SPINNER = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
@@ -27,6 +27,8 @@ export default class ChatView extends View {
     this.snap = null;          // last poll: { state, record, size, error }
     this.entries = [];
     this.polling = false;
+    this.lastPoll = 0;
+    this.tickError = "";       // a failure in the poll step itself (not a failed read)
     this.follow = true;        // scroll to the end on the next render
     this.where = null;         // { space, tab } of this chat tab, once found
     this.initFocus = focused(); // the tab shown when this view first appeared
@@ -60,9 +62,12 @@ export default class ChatView extends View {
     return runnerPath(appHome());
   }
 
-  tick(cx) {
+  // force: poll now even when an ended discussion would wait (after this view's own command).
+  tick(cx, force = false) {
     if (this.polling) return;
+    if (!pollDue(this.snap?.state, Date.now(), this.lastPoll, force)) return;
     this.polling = true;
+    this.lastPoll = Date.now();
     cx.spawn(async (cx) => {
       try {
         const prev = this.snap?.state ?? null;
@@ -78,8 +83,9 @@ export default class ChatView extends View {
         }
         this.snap = snap;
         await this.ensure(cx);
+        this.tickError = "";
       } catch (e) {
-        this.error = message(e);
+        this.tickError = message(e);
       }
       this.polling = false;
       cx.notify();
@@ -90,7 +96,8 @@ export default class ChatView extends View {
   async ensure(cx) {
     const state = this.snap?.state;
     if (!state) return;
-    this.where = findChatTab(spaces(), this.where ? null : this.initFocus, state.title, this.where);
+    this.where = findChatTab(spaces(), this.initFocus, state.title, this.where);
+    this.initFocus = null; // only the first lookup may take the focused tab
     const now = Date.now();
     if (!shouldEnsure(state, now, this.lastEnsure)) {
       if (state.status === "ended") this.ensureError = "";
@@ -118,7 +125,9 @@ export default class ChatView extends View {
 
   submit(cx) {
     const status = this.snap?.state?.status;
-    if (controls(status).send) this.command("say", cx);
+    if (controls(status).send) return this.command("say", cx);
+    this.notice = waitingHint(status);
+    cx.notify();
   }
 
   // Drops an inbox command through the runner CLI. `say` and `decide` send the input text.
@@ -152,7 +161,7 @@ export default class ChatView extends View {
         }
         this.busy = null;
         cx.notify();
-        this.tick(cx);
+        this.tick(cx, true);
       });
     } catch (e) {
       this.busy = null;
@@ -179,7 +188,7 @@ export default class ChatView extends View {
         }
         this.issuesBusy = false;
         cx.notify();
-        this.tick(cx);
+        this.tick(cx, true);
       });
     } catch (e) {
       this.issuesBusy = false;
@@ -241,14 +250,15 @@ export default class ChatView extends View {
     const panelSummary = state.status === "waiting" ? latest(this.entries, "summary") : null;
     const panelConclusion = state.status === "ended" ? latest(this.entries, "conclusion") : null;
     const shown = this.entries.filter((e) => e !== panelSummary && e !== panelConclusion);
-    const items = shown.map((e, i) => this.entry(t, state, e, i));
+    const keys = entryKeys(shown);
+    const items = shown.map((e, i) => this.entry(t, state, e, keys[i]));
     if (state.speaking) {
       items.push(h_flex().gap(6).items_center().text_size(12).text_color(t.muted)
         .child(div().w(12).flex_none().frames(SPINNER, 90).child(SPINNER[0]))
         .child(`${state.speaking} is reading the code…`));
     }
-    if (panelSummary) items.push(this.panel(t, "Disagreements", panelSummary, "sc-summary"));
-    if (panelConclusion) items.push(this.panel(t, "Conclusion", { ...panelConclusion, text: conclusionBody(panelConclusion.text) }, "sc-conclusion"));
+    if (panelSummary) items.push(this.panel(t, "Disagreements", panelSummary, `sc-summary-${textHash(panelSummary.text)}`));
+    if (panelConclusion) items.push(this.panel(t, "Conclusion", { ...panelConclusion, text: conclusionBody(panelConclusion.text) }, `sc-conclusion-${textHash(panelConclusion.text)}`));
     if (state.status === "ended") items.push(this.todos(t, state));
     items.push(div().h(1).flex_none()); // the end, for scrolling to it
     if (this.follow) {
@@ -261,15 +271,15 @@ export default class ChatView extends View {
     ).child(Scrollbar.vertical("sc-chat").absolute().inset_0());
   }
 
-  entry(t, state, e, i) {
+  entry(t, state, e, key) {
     const color = t[colorOf(state, e)] ?? t.foreground;
     const note = e.kind === "note";
     return v_flex().flex_none().gap(3)
       .child(h_flex().gap(8).items_baseline()
-        .child(div().text_size(12).font_semibold().text_color(color).child(entryLabel(e)))
+        .child(div().text_size(12).font_semibold().text_color(color).child(entryLabel(e, state)))
         .child(div().text_size(11).text_color(t.dim).child(e.time)))
       .child(div().pl(10).border_l(2).border_color(color).text_size(note ? 12 : 13).text_color(note ? t.muted : t.foreground)
-        .child(TextView.markdown(`sc-m-${i}`, e.text || " ").raw_html(false).selectable(true)));
+        .child(TextView.markdown(`sc-m-${key}`, e.text || " ").raw_html(false).selectable(true)));
   }
 
   panel(t, title, e, id) {
@@ -317,6 +327,8 @@ export default class ChatView extends View {
     if (state.status === "stuck" && state.stuckReason) lines.push([state.stuckReason, t.blocked]);
     if (this.ensureError) lines.push([this.ensureError, t.blocked]);
     if (this.error) lines.push([this.error, t.blocked]);
+    if (this.snap?.error) lines.push([`Last update failed: ${this.snap.error}`, t.dim]);
+    if (this.tickError) lines.push([`Last update failed: ${this.tickError}`, t.dim]);
     if (this.notice) lines.push([this.notice, t.dim]);
     if (this.issues) {
       for (const l of this.issues.ok) lines.push([l, t.done]);
