@@ -229,3 +229,16 @@ test("oneLine strips control characters, so CLI text cannot print terminal seque
   // Errors built from CLI output go through it too.
   assert.throws(() => parseReply("claude", "\x1b]8;;http://x\x1b\\"), (e) => !/[\x00-\x08\x0b-\x1f\x7f-\x9f]/.test(e.message));
 });
+
+test("withCopilotHome sets COPILOT_HOME for copilot only and keeps COPILOT_ALLOW_ALL removed", async () => {
+  const { withCopilotHome } = await import("../mods/steward-chat/sources.js");
+  const c = withCopilotHome(memberCall({ source: "copilot" }), "/h/ch");
+  assert.deepEqual(c.env, { COPILOT_HOME: "/h/ch" });
+  assert.deepEqual(c.unsetEnv, ["COPILOT_ALLOW_ALL"]);
+  const s = withCopilotHome(scribeCall({ source: "copilot" }, { type: "object" }), "/h/ch");
+  assert.equal(s.env.COPILOT_HOME, "/h/ch");
+  for (const source of ["claude", "agy"]) {
+    const o = withCopilotHome(memberCall({ source }), "/h/ch");
+    assert.equal(o.env, undefined);
+  }
+});

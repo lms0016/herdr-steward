@@ -1,6 +1,11 @@
 // CLI argv builders and reply parsers for the steward-chat members.
 // Pure ES module: no Node imports, loads in QuickJS as well as Node.
 // Every member is read-only and offline; see the flags below.
+// Copilot runs with its own empty config folder (COPILOT_HOME, ~/.steward-chat/copilot-home,
+// see withCopilotHome): user hooks, user MCP config and folder trust never apply, repository
+// hooks and workspace MCP stay off because the folder is never trusted, and built-in MCP is
+// off via --disable-builtin-mcps. Verified for Copilot CLI 1.0.124 (2026-12-11). Not checked:
+// agy's hooks and workspace config.
 
 export const SOURCES = {
   claude: { label: "Claude" },
@@ -79,12 +84,16 @@ function build(member, schema) {
   const tail = schema
     ? "\n\nReply with only a JSON object matching this JSON schema:\n" + JSON.stringify(schema)
     : "";
-  // COPILOT_ALLOW_ALL=true would trust the folder and load its hooks and MCP servers.
-  // Residual risk: Copilot has no flag or variable that turns hooks off, so user hooks
-  // (~/.copilot/hooks) always run, and repository hooks and workspace MCP servers run in a
-  // folder the user trusted. COPILOT_ALLOW_PROCESS_SPAWN=0 would stop them but also stops
-  // Copilot's own sign-in ("No authentication information found", 1.0.124, 2026-12-11).
+  // COPILOT_ALLOW_ALL=true would trust the folder and load its hooks and MCP servers, so it is
+  // removed. Hooks and trust come from COPILOT_HOME, which the runner points at an empty folder.
+  // COPILOT_ALLOW_PROCESS_SPAWN=0 is no option: it also stops Copilot's sign-in (1.0.124).
   return { bin: "copilot", args, stdin: (p) => p + tail, unsetEnv: ["COPILOT_ALLOW_ALL"] };
+}
+
+// Copilot's config folder; other members are returned unchanged.
+export function withCopilotHome(call, home) {
+  if (call.bin !== "copilot") return call;
+  return { ...call, env: { ...(call.env || {}), COPILOT_HOME: home } };
 }
 
 export function memberCall(member) {

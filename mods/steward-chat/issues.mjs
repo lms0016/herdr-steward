@@ -8,11 +8,11 @@ import { spawnSync } from "node:child_process";
 import { entry } from "./record.js";
 import { parseRemote, ghCommand, issueArgs, issueNumber } from "./github.js";
 import { childEnv, run } from "./proc.mjs";
+import { oneLine } from "./sources.js";
 import { BEAT_MS, readState, writeState, acquire, owns, release } from "./store.mjs";
 
 const GH_MS = 60 * 1000;
 const PLATFORM = process.platform === "win32" ? "windows" : process.platform === "darwin" ? "macos" : "linux";
-const oneLine = (s) => String(s ?? "").replace(/\s+/g, " ").trim().slice(0, 300);
 const folderName = (f) => path.basename(path.resolve(f));
 
 function remoteOf(folder) {

@@ -37,7 +37,7 @@ const log = process.env.STEWARD_CHAT_FAKE_LOG;
 if (log) {
   const env = Object.keys(process.env).filter((k) => k === "CLAUDECODE" || k.startsWith("CLAUDE_CODE_"));
   const copilotEnv = Object.fromEntries(Object.entries(process.env).filter(([k]) => /^COPILOT_ALLOW_/i.test(k)));
-  appendFileSync(log, JSON.stringify({ source, scribe: !!schema, argv, cwd: process.cwd(), stdin, env, copilotEnv }) + "\n");
+  appendFileSync(log, JSON.stringify({ source, scribe: !!schema, argv, cwd: process.cwd(), stdin, env, copilotEnv, copilotHome: process.env.COPILOT_HOME || null }) + "\n");
 }
 
 let entry;

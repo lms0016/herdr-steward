@@ -51,6 +51,7 @@ function sandbox(t) {
     CLAUDE_CODE_ENTRYPOINT: "cli",
     // Would trust the member's folder and load its hooks and MCP servers.
     COPILOT_ALLOW_ALL: "true",
+    STEWARD_CHAT_COPILOT_HOME: path.join(dir, "copilot-home"),
   };
   sb.script = (obj) => fs.writeFileSync(sb.scriptPath, JSON.stringify(obj));
   sb.calls = () => readLines(sb.logPath);
@@ -179,6 +180,7 @@ test("full discussion: three members, round limit, end, conclusion; runner exits
     assert.deepEqual(c.env, [], "CLAUDECODE / CLAUDE_CODE_* reach the member");
     const copilotEnv = c.source === "copilot" ? {} : { COPILOT_ALLOW_ALL: "true" };
     assert.deepEqual(c.copilotEnv, copilotEnv, `${c.source} env`);
+    assert.equal(c.copilotHome, c.source === "copilot" ? path.join(sb.dir, "copilot-home") : null, `${c.source} COPILOT_HOME`);
     const argv = c.argv.join(" ");
     assert.ok(!argv.includes(TOPIC) && !argv.includes("opening words"), `argv carries text: ${argv}`);
   }

@@ -12,9 +12,11 @@
 // "Needs you" for the tab it was started in.
 
 import fs from "node:fs";
+import os from "node:os";
+import { copilotHomePath, prepareCopilotHome } from "./copilot-home.mjs";
 import path from "node:path";
 import { newTurns, addMessage, nextSpeaker, moreRound } from "./turns.js";
-import { SOURCES, memberCall, scribeCall, parseReply, structured, premiumDelta, oneLine } from "./sources.js";
+import { SOURCES, memberCall, scribeCall, parseReply, structured, premiumDelta, oneLine, withCopilotHome } from "./sources.js";
 import { slug as makeSlug, header, entry } from "./record.js";
 import { memberNames, defaultScribe } from "./names.js";
 import {
@@ -272,7 +274,17 @@ class Runner {
   }
 
   // One CLI call in the member's folder, bracketed by the git-status alarm.
-  async invoke(member, call, prompt) {
+  async invoke(member, rawCall, prompt) {
+    let call = rawCall;
+    if (call.bin === "copilot") {
+      const home = copilotHomePath(process.env, os.homedir());
+      try {
+        prepareCopilotHome(home);
+      } catch (e) {
+        return { error: `copilot config folder ${home}: ${oneLine(e.message)}`, changed: [] };
+      }
+      call = withCopilotHome(call, home);
+    }
     const resolved = resolveBin(call.bin);
     if (!resolved) return { error: `${call.bin} not found on PATH`, changed: [] };
     const before = gitStatus(member.folder, this.state.repo);
