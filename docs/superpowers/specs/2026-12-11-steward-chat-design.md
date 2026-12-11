@@ -110,8 +110,8 @@ superpowers 是「收斂與實作」。
 
 | 來源 | 一輪的呼叫方式 | 唯讀怎麼保證 | 接續 session |
 | --- | --- | --- | --- |
-| Claude | `claude -p --output-format json` | `--tools Read,Grep,Glob,WebFetch,WebSearch --strict-mcp-config`（沒有 `Skill`；實測此清單下沒有 Skill 工具） | `--resume <session_id>` |
-| Antigravity | `agy --input-format stream-json --output-format stream-json`，prompt 由 stdin 以 `{"event":"user","message":{"content":…}}` 送入 | `--sandbox --settings` 加 deny 規則：`write_file(*)`、`command(*)` 等（k-chat 的 `AGY_READ` 概念）；另外逐行檢查輸出，唯讀輪出現寫入工具就作廢這輪 | `--conversation <id>` |
+| Claude | `claude -p --output-format json` | `--tools Read,Grep,Glob --strict-mcp-config --settings {"disableAllHooks":true}`（沒有 `Skill`、不能上網、不跑使用者的 hooks；皆實測） | `--resume <session_id>` |
+| Antigravity | `agy --input-format stream-json --output-format stream-json`，prompt 由 stdin 以 `{"event":"user","message":{"content":…}}` 送入 | `--sandbox --settings` 加 deny 規則：`write_file(*)`、`command(*)`、`read_url(*)` 等；另外逐行檢查輸出，出現寫入工具就**整場停下** | `--conversation <id>` |
 | Copilot | `copilot -p --output-format json --no-ask-user` | `--available-tools view`（實測啟動訊息列出 `edit`、`create` 等皆停用） | `--resume=<sessionId>`（實測可接續） |
 
 - 回答在哪：Claude 是 JSON 的 `result`；agy 是 `event: "result"` 的 `result.response`；
@@ -119,6 +119,17 @@ superpowers 是「收斂與實作」。
 - Copilot **每輪消耗一次 premium request**（實測兩輪累計 2），視窗頂部要顯示這場已用幾次。
 - 結論與分歧整理需要結構化輸出：Claude 有 `--json-schema`、agy 有 `--json-schema`、
   Copilot 沒有，若寫結論的成員選 Copilot，要請它以文字回 JSON 並寬鬆解析。
+
+### 三家評審後的修訂（2026-12-11）
+
+用這個設計的概念，手動讓 Claude（新 session）、Gemini、Copilot 各讀一次設計與計畫、互評兩圈。採納的結果：
+
+- **成員一律不能上網**（使用者選甲）：唯讀不等於只能讀自己的 repo，repo 裡的內容可能誘導成員把本機檔案送出去。
+- 每輪前後比對成員資料夾的 `git status`，有變更或 agy 寫入就整場停下（`stuck`）並列出路徑。
+- 主持程式是否活著改用心跳判斷（重開機後 `keep` 的 terminal 會以空 shell 回來，名字在、程式不在）；一場一個 `.lock`。
+- 開 issue 防重複：處理中先標記，已有編號跳過。
+- 討論結束主持程式就退出；開 issue 是單次指令。
+- 通知：mod 要分頁顯示過一次才會跑，Herdr 重開後沒點開就收不到；計畫第 0 項先實驗讓主持程式自己回報 agent 狀態（OSC 7501），不行就把限制寫進 README。
 
 ### 紀錄放主 repo 的 `doc/chat/`
 
