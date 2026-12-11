@@ -37,6 +37,7 @@ export default class StartView extends View {
     this.busy = false;
     this.error = "";
     this.created = null;  // state path of the discussion this form already created
+    this.createdTab = null; // and the chat tab that start opened, if it got that far
 
     this.handle.focus();
     cx.timer.after(100, () => this.topic.focus());
@@ -112,7 +113,7 @@ export default class StartView extends View {
       if (!this.node?.ok) return this.fail(this.node?.error ?? "Still checking for node…", cx);
       if (!this.space) return this.fail("Open a space on this computer first.", cx);
       // Created already, but the tab or runner failed: retry that one, never a second discussion.
-      if (this.created) return this.reopen({ state: this.created }, cx);
+      if (this.created) return this.reopen({ state: this.created }, cx, this.createdTab);
       if (!this.repo) return this.fail("Choose the main repo.", cx);
       if (!topic) return this.fail("A topic is required.", cx);
       if (!members.length) return this.fail("Add at least one member with a folder.", cx);
@@ -127,6 +128,7 @@ export default class StartView extends View {
           this.error = r.error;
           if (r.state) {
             this.created = r.state;
+            this.createdTab = r.tab ?? null;
             this.error = `${r.error} Start again to retry this discussion.`;
             cx.spawn(async (cx) => this.loadEarlier(cx));
           }
@@ -141,14 +143,14 @@ export default class StartView extends View {
     }
   }
 
-  reopen(d, cx) {
+  reopen(d, cx, tab = null) {
     if (this.busy || !this.space) return;
     this.busy = true;
     this.error = "";
     cx.notify();
     cx.spawn(async (cx) => {
       try {
-        const r = await reopenDiscussion(this.io(cx), d.state, this.space);
+        const r = await reopenDiscussion(this.io(cx), d.state, this.space, tab);
         if (r.ok) return this.close();
         this.error = r.error;
       } catch (e) {

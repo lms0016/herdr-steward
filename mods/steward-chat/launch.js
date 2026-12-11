@@ -102,10 +102,18 @@ export const chatTabName = (title) => "💬 " + title;
 
 // `run("tab.new")` gives back no id: the new tab is the one that wasn't in the space before.
 // With focus: true it is also the focused tab, the fallback when the list hasn't caught up.
-// A tab of that name already in the space is selected instead, so a live runner adopted
-// there stays with the chat view.
-export async function openChat(io, { space, title, state }) {
-  const existing = tabsOf(io, space).find((t) => t.name === chatTabName(title));
+//
+// reuse (only when reopening; a fresh start always opens a new tab):
+//   a tab id  -> select that tab if it is still in the space (the form's own failed start);
+//   "name"    -> select a tab named like this chat, so a live runner adopted there stays with
+//                its chat view. Herdr exposes no tab or pane props, so the name is all there is:
+//                two open discussions with the same title in one space are ambiguous here, and
+//                the first such tab wins.
+export async function openChat(io, { space, title, state, reuse = null }) {
+  const tabs = tabsOf(io, space);
+  const existing = !reuse ? null
+    : reuse === "name" ? tabs.find((t) => t.name === chatTabName(title))
+    : tabs.find((t) => t.id === reuse);
   if (existing) {
     io.run("tab.select", { id: existing.id });
     return { ok: true, tab: existing.id };
@@ -137,16 +145,17 @@ async function readState(io, statePath) {
 export async function startDiscussion(io, form, space) {
   const made = await createDiscussion(io, form);
   if (!made.ok) return made;
-  return { ...(await open(io, made.state, space)), state: made.state };
+  return { ...(await open(io, made.state, space, null)), state: made.state };
 }
 
 // A click on an earlier discussion: chat tab, and the runner unless it ended.
-export const reopenDiscussion = (io, statePath, space) => open(io, statePath, space);
+// `tab`: the chat tab a failed start already opened for it; else an open tab of the same name.
+export const reopenDiscussion = (io, statePath, space, tab = null) => open(io, statePath, space, tab ?? "name");
 
-async function open(io, statePath, space) {
+async function open(io, statePath, space, reuse) {
   const state = await readState(io, statePath);
   if (!state) return { ok: false, error: `Cannot read ${statePath}` };
-  const chat = await openChat(io, { space, title: state.title, state: statePath });
+  const chat = await openChat(io, { space, title: state.title, state: statePath, reuse });
   if (!chat.ok) return chat;
   const runner = await ensureRunner(io, statePath, state, { space, tab: chat.tab });
   if (!runner.ok) return { ok: false, error: `Runner did not start: ${runner.error}`, state: statePath, tab: chat.tab };

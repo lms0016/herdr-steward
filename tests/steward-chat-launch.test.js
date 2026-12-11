@@ -325,9 +325,9 @@ test("ensureRunner refuses to start without both labels", async () => {
   }
 });
 
-test("openChat selects an existing chat tab of the same name instead of opening another", async () => {
+test("openChat with reuse 'name' selects an existing chat tab of the same name", async () => {
   const io = fakeIo({ spaces: [{ id: "s1", machine: null, folder: "D:\\work\\hub", tabs: [{ id: "tab1", name: "1" }, { id: "tab5", name: "💬 Topic" }] }] });
-  const r = await openChat(io, { space: "s1", title: "Topic", state: STATE_PATH });
+  const r = await openChat(io, { space: "s1", title: "Topic", state: STATE_PATH, reuse: "name" });
   assert.deepEqual(r, { ok: true, tab: "tab5" });
   assert.deepEqual(io.calls, [["run", "tab.select", { id: "tab5" }]]);
 });
@@ -359,4 +359,42 @@ test("startDiscussion keeps the state path when the chat tab cannot be found", a
   const r = await startDiscussion(io, { repo: "D:\\work\\hub", topic: "Topic", members: [{ folder: "D:\\work\\hub", source: "claude" }], rounds: 3, scribe: "hub" }, "s1");
   assert.equal(r.ok, false);
   assert.equal(r.state, STATE_PATH);
+});
+
+// ---------------------------------------------------------------- fix round 2
+
+const SAME_TITLE = [{ id: "s1", machine: null, folder: "D:\\work\\hub", tabs: [{ id: "tab5", name: "💬 Topic" }] }];
+
+test("openChat without reuse opens a new tab even when one has the same name", async () => {
+  const io = fakeIo({ spaces: SAME_TITLE });
+  const r = await openChat(io, { space: "s1", title: "Topic", state: STATE_PATH });
+  assert.deepEqual(r, { ok: true, tab: "tab9" });
+  assert.equal(io.calls[0][1], "tab.new");
+});
+
+test("a fresh start never takes over an open chat tab with the same title", async () => {
+  const io = fakeIo({ spaces: SAME_TITLE, execQueue: [ok({ state: STATE_PATH })], files: { [STATE_PATH]: JSON.stringify(state()) } });
+  const form = { repo: "D:\\work\\hub", topic: "Topic", members: [{ folder: "D:\\work\\hub", source: "claude" }], rounds: 3, scribe: "hub" };
+  const r = await startDiscussion(io, form, "s1");
+  assert.deepEqual(r, { ok: true, state: STATE_PATH, tab: "tab9" });
+  assert.equal(io.calls.some((c) => c[0] === "run" && c[1] === "tab.select"), false);
+  const run = io.calls.at(-1)[1];
+  assert.ok(run.includes("herdr.tab=tab9"));
+  assert.equal(run.includes("herdr.tab=tab5"), false);
+});
+
+test("reopenDiscussion with a known tab id selects that tab, not a same-named one", async () => {
+  const io = fakeIo({
+    spaces: [{ id: "s1", machine: null, folder: "D:\\work\\hub", tabs: [{ id: "tab5", name: "💬 Topic" }, { id: "tab6", name: "💬 Topic" }] }],
+    files: { [STATE_PATH]: JSON.stringify(state({ runner: { id: "r", beat: NOW - 2000 } })) },
+  });
+  const r = await reopenDiscussion(io, STATE_PATH, "s1", "tab6");
+  assert.deepEqual(r, { ok: true, state: STATE_PATH, tab: "tab6" });
+  assert.deepEqual(io.calls.filter((c) => c[0] === "run"), [["run", "tab.select", { id: "tab6" }]]);
+});
+
+test("reopenDiscussion with a tab id that is gone opens a new tab", async () => {
+  const io = fakeIo({ spaces: SAME_TITLE, files: { [STATE_PATH]: JSON.stringify(state({ status: "ended" })) } });
+  const r = await reopenDiscussion(io, STATE_PATH, "s1", "tab-gone");
+  assert.deepEqual(r, { ok: true, state: STATE_PATH, tab: "tab9" });
 });
