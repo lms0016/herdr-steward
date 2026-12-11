@@ -1,3 +1,6 @@
 # Written into a mod folder by `herdr-app check`
 gpui-kit.d.ts
 jsconfig.json
+
+# Superpowers brainstorm mockups
+.superpowers/
