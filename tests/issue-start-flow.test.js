@@ -173,6 +173,41 @@ test("startIssue opens no space when worktree add fails", async () => {
   assert.equal(io.runs.length, 0);
 });
 
+test("startIssue names the branch holding the folder of a local branch", async () => {
+  const io = fakeIo({
+    rules: [
+      ["worktree list", ok(wt(["D:/r", "develop"], ["c:/users/a/.herdr/worktrees/r/feat-5-old-title", "merge-train/1"]))],
+      ["for-each-ref", ok("develop\nfeat/5-old-title\n")],
+    ],
+  });
+  const r = await startIssue(io, repo, issue);
+  assert.equal(r.ok, false);
+  assert.match(r.error, /c:\/users\/a\/\.herdr\/worktrees\/r\/feat-5-old-title/);
+  assert.match(r.error, /'merge-train\/1'/);
+  assert.match(r.error, /'feat\/5-old-title'/);
+  assert.ok(!io.calls.some((c) => c.line.includes("worktree add")));
+  assert.equal(io.runs.length, 0);
+});
+
+test("startIssue names the branch holding the folder of a new branch, before fetching", async () => {
+  const io = fakeIo({ rules: [["worktree list", ok(wt(["D:/r", "develop"], ["C:/Users/a/.herdr/worktrees/r/docs-5-add-thing", "other"]))]] });
+  const r = await startIssue(io, repo, issue);
+  assert.equal(r.ok, false);
+  assert.match(r.error, /'other'/);
+  assert.match(r.error, /'docs\/5-add-thing'/);
+  assert.ok(!io.calls.some((c) => c.line.includes("fetch") || c.line.includes("worktree add")));
+  assert.equal(io.runs.length, 0);
+});
+
+test("startIssue reports a detached worktree holding the folder", async () => {
+  const porcelain = `${wt(["D:/r", "develop"])}\nworktree C:/Users/a/.herdr/worktrees/r/docs-5-add-thing\nHEAD 1\ndetached\n`;
+  const io = fakeIo({ rules: [["worktree list", ok(porcelain)]] });
+  const r = await startIssue(io, repo, issue);
+  assert.equal(r.ok, false);
+  assert.match(r.error, /detached HEAD/);
+  assert.equal(io.runs.length, 0);
+});
+
 test("startIssue reads worktrees.directory", async () => {
   const io = fakeIo({ rules: [["worktree list", ok(wt(["D:/r", "develop"]))]], settings: '{"worktrees":{"directory":"~/wt"}}' });
   await startIssue(io, repo, issue);
