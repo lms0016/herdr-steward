@@ -310,10 +310,11 @@ Pause 是講完目前這位才停。
 ### 唯讀與限制
 
 - 唯讀與離線靠各家 CLI 的旗標保證，旗標在 `mods/steward-chat/sources.js`：claude 只給 `Read,Grep,Glob`、不載入 MCP 與 hooks；
-  agy 用 `--sandbox` 加 deny 規則；copilot 只給 `view`、關掉內建 MCP server。
-- **Copilot 的 hooks 關不掉。** 使用者 hooks（`~/.copilot/hooks/`）每次都會跑；成員資料夾被 Copilot 信任時
-  （`~/.copilot/config.json` 的 `trustedFolders`），repo 裡的 hooks（`.github/hooks/`、`.github/copilot/settings.json`、
-  `.claude/settings.json`）與 MCP server 也會跑，而 hook 可以寫檔、連網。Copilot 成員只放進你信任其 hooks 的 repo。
+  agy 用 `--sandbox` 加 deny 規則；copilot 只給 `view`、關掉內建 MCP server，並用獨立的設定資料夾（見下）。
+- **Copilot 用自己的空設定資料夾**（`~/.steward-chat/copilot-home`，用 `COPILOT_HOME` 指過去，不動 `~/.copilot`）：
+  你的 hooks、MCP 設定與資料夾信任都不會套用；資料夾從不被信任，所以 repo 的 hooks 與 workspace MCP 維持關閉，
+  內建 MCP 由 `--disable-builtin-mcps` 關掉。登入不存在這個資料夾，照常可用。每次呼叫前會清掉裡面的 `hooks/` 與信任資料夾設定。
+  以上對 Copilot CLI 1.0.124 實測過；agy 的 hooks 與 workspace 設定未檢查。
 - 每輪前後比對成員資料夾的 `git status`，有變更（或 agy 用了寫入工具）就整場停在 stuck 並列出路徑。
   成員資料夾不是 git repo 時沒有這道警報，開場會在紀錄裡記一筆 `<成員>: not a git repo, read-only alarm off`。
 - 一場討論只有一個主持程式（`.lock` 加每 5 秒一次的心跳）。關掉分頁或 Herdr 時討論可繼續跑；
