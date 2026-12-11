@@ -16,6 +16,7 @@ import path from "node:path";
 import { newTurns, addMessage, nextSpeaker, moreRound } from "./turns.js";
 import { SOURCES, memberCall, scribeCall, parseReply, structured } from "./sources.js";
 import { slug as makeSlug, header, entry } from "./record.js";
+import { memberNames, defaultScribe } from "./names.js";
 import {
   memberPrompt,
   SUMMARY_SCHEMA,
@@ -46,7 +47,6 @@ function fail(message) {
 }
 
 const oneLine = (s) => String(s ?? "").replace(/\s+/g, " ").trim().slice(0, 300);
-const folderName = (f) => path.basename(path.resolve(f));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function flags(argv) {
@@ -75,19 +75,6 @@ function loadState(statePath) {
   } catch (e) {
     return fail(`cannot read ${p.state}: ${e.message}`);
   }
-}
-
-// Folder name; taken -> <folder>-<source>; still taken -> append -2, -3...
-function memberNames(list) {
-  const used = [];
-  return list.map((m) => {
-    const base = folderName(m.folder);
-    let name = base;
-    if (used.includes(name)) name = `${base}-${m.source}`;
-    for (let n = 2; used.includes(name); n++) name = `${base}-${m.source}-${n}`;
-    used.push(name);
-    return name;
-  });
 }
 
 // ---------------------------------------------------------------- new
@@ -128,7 +115,7 @@ function cmdNew(argv) {
     if (!names.includes(f.scribe)) fail(`--scribe is not a member: ${f.scribe}`);
     scribe = f.scribe;
   } else {
-    scribe = (members.find((m) => m.source === "claude") || members[0]).name;
+    scribe = defaultScribe(raw);
   }
 
   const dir = path.join(repo, "doc", "chat");
