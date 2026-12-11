@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { SOURCES, memberCall, scribeCall, parseReply, structured, premiumDelta } from "../mods/steward-chat/sources.js";
+import { SOURCES, memberCall, scribeCall, parseReply, structured, premiumDelta, oneLine } from "../mods/steward-chat/sources.js";
 
 const fx = (name) => readFileSync(new URL(`./fixtures/steward-chat/${name}`, import.meta.url), "utf8");
 const has = (args, ...seq) => args.join("\u0000").includes(seq.join("\u0000"));
@@ -67,6 +67,20 @@ test("copilot argv is view-only", () => {
   assert.ok(!c.args.includes("-p"));
   assert.ok(!c.args.some((a) => a.startsWith("--resume")));
   assert.equal(c.stdin("hello"), "hello");
+});
+
+test("copilot runs without built-in MCP servers or folder trust from the environment", () => {
+  const c = memberCall({ source: "copilot" });
+  assert.ok(c.args.includes("--disable-builtin-mcps"));
+  assert.ok(!c.args.includes("--trust-folder"));
+  assert.equal(c.env, undefined);
+  // COPILOT_ALLOW_ALL=true would trust the folder and load its hooks and MCP servers.
+  assert.deepEqual(c.unsetEnv, ["COPILOT_ALLOW_ALL"]);
+  for (const source of ["claude", "agy"]) {
+    const o = memberCall({ source });
+    assert.equal(o.env, undefined);
+    assert.equal(o.unsetEnv, undefined);
+  }
 });
 
 test("copilot resume uses = form; scribe appends schema to prompt", () => {
@@ -204,4 +218,14 @@ test("premiumDelta: Copilot's count is per session, so only the increase is adde
   // Never negative; sources without premium add nothing.
   assert.deepEqual(premiumDelta({ premiumSeen: 3 }, "a", { premium: 2, session: "a" }), { add: 0, seen: 2 });
   assert.deepEqual(premiumDelta({}, "x", { premium: 0, session: "x" }), { add: 0, seen: 0 });
+});
+
+test("oneLine strips control characters, so CLI text cannot print terminal sequences", () => {
+  const evil = "a\x1b]7501;state=done\x07b\x1b]52;c;ZXZpbA==\x1b\\c\x9b2Jd\x00e\x7f";
+  assert.equal(oneLine(evil), "a]7501;state=doneb]52;c;ZXZpbA==\\c2Jde");
+  assert.equal(oneLine("  x\r\n\ty  "), "x y");
+  assert.equal(oneLine("x".repeat(400)).length, 300);
+  assert.equal(oneLine(null), "");
+  // Errors built from CLI output go through it too.
+  assert.throws(() => parseReply("claude", "\x1b]8;;http://x\x1b\\"), (e) => !/[\x00-\x08\x0b-\x1f\x7f-\x9f]/.test(e.message));
 });

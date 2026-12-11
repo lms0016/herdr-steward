@@ -22,6 +22,7 @@ import {
   queuedItem,
   stillQueued,
   queuedLabel,
+  noImages,
 } from "../mods/steward-chat/chat-model.js";
 
 function state(over = {}) {
@@ -185,4 +186,11 @@ test("queued messages stay until the record holds them, duplicates one by one", 
 test("queuedLabel names the speaker it waits for", () => {
   assert.equal(queuedLabel("sta"), "queued — delivered after sta finishes");
   assert.equal(queuedLabel(null), "queued — delivered shortly");
+});
+
+test("noImages: member Markdown cannot embed an image, so the view fetches nothing", () => {
+  assert.equal(noImages("see ![x](https://host/?d=secret) now"), "see !\\[x](https://host/?d=secret) now");
+  assert.equal(noImages("![a][r] and ![b]\n\n[r]: https://host/p.png"), "!\\[a][r] and !\\[b]\n\n[r]: https://host/p.png");
+  assert.equal(noImages("plain [link](https://x) and a!"), "plain [link](https://x) and a!");
+  assert.equal(noImages(null), "");
 });

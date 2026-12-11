@@ -310,8 +310,12 @@ Pause 是講完目前這位才停。
 ### 唯讀與限制
 
 - 唯讀與離線靠各家 CLI 的旗標保證，旗標在 `mods/steward-chat/sources.js`：claude 只給 `Read,Grep,Glob`、不載入 MCP 與 hooks；
-  agy 用 `--sandbox` 加 deny 規則；copilot 只給 `view`。
+  agy 用 `--sandbox` 加 deny 規則；copilot 只給 `view`、關掉內建 MCP server。
+- **Copilot 的 hooks 關不掉。** 使用者 hooks（`~/.copilot/hooks/`）每次都會跑；成員資料夾被 Copilot 信任時
+  （`~/.copilot/config.json` 的 `trustedFolders`），repo 裡的 hooks（`.github/hooks/`、`.github/copilot/settings.json`、
+  `.claude/settings.json`）與 MCP server 也會跑，而 hook 可以寫檔、連網。Copilot 成員只放進你信任其 hooks 的 repo。
 - 每輪前後比對成員資料夾的 `git status`，有變更（或 agy 用了寫入工具）就整場停在 stuck 並列出路徑。
+  成員資料夾不是 git repo 時沒有這道警報，開場會在紀錄裡記一筆 `<成員>: not a git repo, read-only alarm off`。
 - 一場討論只有一個主持程式（`.lock` 加每 5 秒一次的心跳）。關掉分頁或 Herdr 時討論可繼續跑；
   主持程式不在了（心跳過期 30 秒）時，再打開聊天分頁會自動從狀態檔接著跑。
 - 每位成員一輪最多 15 分鐘，逾時記一筆並換下一位；同一位連續失敗兩次就停在 stuck。

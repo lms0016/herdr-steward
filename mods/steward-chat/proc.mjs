@@ -8,14 +8,17 @@ import path from "node:path";
 const WIN = process.platform === "win32";
 const CMD_META = /([()\][%!^"`<>&|;, *?])/g;
 
-// The member must not think it runs inside Claude Code.
-export function childEnv(env = process.env) {
+// The member must not think it runs inside Claude Code. `call` (memberCall / scribeCall) may
+// name variables to drop (`unsetEnv`, any letter case: Windows names ignore it) and to set (`env`).
+export function childEnv(env = process.env, call = null) {
+  const drop = new Set((call?.unsetEnv ?? []).map((k) => k.toUpperCase()));
   const out = {};
   for (const [k, v] of Object.entries(env)) {
     if (k === "CLAUDECODE" || k.startsWith("CLAUDE_CODE_")) continue;
+    if (drop.has(k.toUpperCase())) continue;
     out[k] = v;
   }
-  return out;
+  return { ...out, ...(call?.env ?? {}) };
 }
 
 function isFile(p) {
@@ -157,11 +160,24 @@ export function run(cmd, { cwd, stdin = "", timeoutMs = 0, env = process.env, on
   });
 }
 
-// `git status` entries under a folder, except its doc/chat/ (the runner's own files). null: not a git repo.
+// The runner's own files, as a pathspec relative to the member folder: the main repo's doc/chat
+// when the main repo is the folder or inside it, else the folder's own doc/chat.
+export function chatPathspec(folder, mainRepo) {
+  if (mainRepo) {
+    const rel = path.relative(path.resolve(folder), path.resolve(mainRepo));
+    if (!rel) return "doc/chat";
+    if (rel !== ".." && !rel.startsWith(".." + path.sep) && !path.isAbsolute(rel)) {
+      return rel.split(path.sep).join("/") + "/doc/chat";
+    }
+  }
+  return "doc/chat";
+}
+
+// `git status` entries under a folder, except the runner's own files (chatPathspec). null: not a git repo.
 // Porcelain paths are relative to the work-tree root, so the folder and the exclusion are given as
 // pathspecs (relative to cwd) instead of filtering the output: the folder may be a subfolder.
-export function gitStatus(folder) {
-  const args = ["status", "--porcelain", "-z", "--untracked-files=all", "--", ".", ":(exclude)doc/chat"];
+export function gitStatus(folder, mainRepo = null) {
+  const args = ["status", "--porcelain", "-z", "--untracked-files=all", "--", ".", `:(exclude)${chatPathspec(folder, mainRepo)}`];
   const r = spawnSync("git", args, {
     cwd: folder,
     encoding: "utf8",

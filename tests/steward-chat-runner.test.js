@@ -49,6 +49,8 @@ function sandbox(t) {
     STEWARD_CHAT_TICK_MS: "50",
     CLAUDECODE: "1",
     CLAUDE_CODE_ENTRYPOINT: "cli",
+    // Would trust the member's folder and load its hooks and MCP servers.
+    COPILOT_ALLOW_ALL: "true",
   };
   sb.script = (obj) => fs.writeFileSync(sb.scriptPath, JSON.stringify(obj));
   sb.calls = () => readLines(sb.logPath);
@@ -175,6 +177,8 @@ test("full discussion: three members, round limit, end, conclusion; runner exits
   assert.deepEqual(calls.filter((c) => !c.scribe).map((c) => c.cwd), [sb.hub, sb.sta, sb.hub]);
   for (const c of calls) {
     assert.deepEqual(c.env, [], "CLAUDECODE / CLAUDE_CODE_* reach the member");
+    const copilotEnv = c.source === "copilot" ? {} : { COPILOT_ALLOW_ALL: "true" };
+    assert.deepEqual(c.copilotEnv, copilotEnv, `${c.source} env`);
     const argv = c.argv.join(" ");
     assert.ok(!argv.includes(TOPIC) && !argv.includes("opening words"), `argv carries text: ${argv}`);
   }
@@ -546,4 +550,11 @@ test("premium: a new Copilot session that reports 1 adds 1", async (t) => {
   cli(sb, ["quit", statePath]);
   assert.equal(await run.done, 0, run.err());
   assert.equal(readState(statePath).premium, 2);
+});
+
+test("a member folder that is not a git repo gets a note at the start: its read-only alarm is off", (t) => {
+  const sb = sandbox(t);
+  const statePath = newChat(sb, [{ folder: sb.hub, source: "claude" }, { folder: sb.plain, source: "agy" }]);
+  const notes = messages(recordOf(statePath)).filter((m) => m.kind === "note");
+  assert.deepEqual(notes.map((n) => n.text), ["plain: not a git repo, read-only alarm off"]);
 });

@@ -6,7 +6,7 @@ import { execFile } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { transition, poll, POLL_SCRIPT, recordPathOf, findChatTab, shouldEnsure, pollDue, ENDED_POLL_MS } from "../mods/steward-chat/watch.js";
+import { transition, poll, POLL_SCRIPT, recordPathOf, findChatTab, shouldEnsure, ensureStep, RECHECK_MS, pollDue, ENDED_POLL_MS } from "../mods/steward-chat/watch.js";
 import { STALE_MS, chatTabName } from "../mods/steward-chat/launch.js";
 
 const NOW = 1_800_000_000_000;
@@ -201,4 +201,37 @@ test("shouldEnsure: a just-opened view (lastAttempt = its start) waits STALE_MS,
   assert.equal(shouldEnsure(fresh, NOW, NOW), false);
   assert.equal(shouldEnsure(fresh, NOW + STALE_MS - 1, NOW), false);
   assert.equal(shouldEnsure(fresh, NOW + STALE_MS, NOW), true);
+});
+
+// ---------------------------------------------------------------- ensureStep
+
+test("ensureStep: a stale beat restarts only when it is still stale RECHECK_MS later", () => {
+  assert.equal(RECHECK_MS, 6000);
+  const stale = state({ runner: { beat: NOW - STALE_MS } });
+  // First sighting (e.g. the first poll after the host slept): wait, do not restart.
+  let s = ensureStep(stale, NOW, 0, null);
+  assert.deepEqual(s, { go: false, staleSince: NOW });
+  // Polled again too soon: still waiting.
+  s = ensureStep(stale, NOW + 3000, 0, s.staleSince);
+  assert.deepEqual(s, { go: false, staleSince: NOW });
+  // Still stale RECHECK_MS later: restart.
+  s = ensureStep(stale, NOW + RECHECK_MS, 0, s.staleSince);
+  assert.deepEqual(s, { go: true, staleSince: null });
+});
+
+test("ensureStep: a runner that beats again (it slept with the host) is left alone", () => {
+  const stale = state({ runner: { beat: NOW - STALE_MS - 60000 } });
+  const s = ensureStep(stale, NOW, 0, null);
+  assert.equal(s.go, false);
+  const alive = state({ runner: { beat: NOW + 4000 } });
+  assert.deepEqual(ensureStep(alive, NOW + RECHECK_MS, 0, s.staleSince), { go: false, staleSince: null });
+});
+
+test("ensureStep: keeps the just-opened grace and ignores ended discussions", () => {
+  const fresh = state({ runner: { id: null, beat: 0 } });
+  assert.deepEqual(ensureStep(fresh, NOW + STALE_MS - 1, NOW, null), { go: false, staleSince: null });
+  const first = ensureStep(fresh, NOW + STALE_MS, NOW, null);
+  assert.deepEqual(first, { go: false, staleSince: NOW + STALE_MS });
+  assert.equal(ensureStep(fresh, NOW + STALE_MS + RECHECK_MS, NOW, first.staleSince).go, true);
+  assert.deepEqual(ensureStep(state({ status: "ended" }), NOW, 0, NOW - RECHECK_MS), { go: false, staleSince: null });
 });

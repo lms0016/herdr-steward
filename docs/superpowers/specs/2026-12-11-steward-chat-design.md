@@ -112,10 +112,15 @@ superpowers 是「收斂與實作」。
 | --- | --- | --- | --- |
 | Claude | `claude -p --output-format json` | `--tools Read,Grep,Glob --strict-mcp-config --settings {"disableAllHooks":true}`（沒有 `Skill`、不能上網、不跑使用者的 hooks；皆實測） | `--resume <session_id>` |
 | Antigravity | `agy --input-format stream-json --output-format stream-json`，prompt 由 stdin 以 `{"event":"user","message":{"content":…}}` 送入 | `--sandbox --settings` 加 deny 規則：`write_file(*)`、`command(*)`、`read_url(*)` 等；另外逐行檢查輸出，出現寫入工具就**整場停下** | `--conversation <id>` |
-| Copilot | `copilot -p --output-format json --no-ask-user` | `--available-tools view`（實測啟動訊息列出 `edit`、`create` 等皆停用） | `--resume=<sessionId>`（實測可接續） |
+| Copilot | `copilot -p --output-format json --no-ask-user` | `--available-tools view`（實測啟動訊息列出 `edit`、`create` 等皆停用）、`--disable-builtin-mcps`，環境變數拿掉 `COPILOT_ALLOW_ALL`；**hooks 關不掉**，見表下說明 | `--resume=<sessionId>`（實測可接續） |
 
 - 回答在哪：Claude 是 JSON 的 `result`；agy 是 `event: "result"` 的 `result.response`；
   Copilot 是 `type: "assistant.message"` 的 `data.content`，session 在 `type: "result"` 的 `sessionId`。
+- **Copilot 的 hooks 仍會執行（2026-12-11 最終審查，殘留風險）**：Copilot 沒有關閉 hooks 的旗標或環境變數。
+  使用者 hooks（`~/.copilot/hooks/`）每次都跑；資料夾被信任時（`trustedFolders`，這台信任 `D:\Projects`），
+  repo 的 hooks（`.github/hooks/`、`.github/copilot/settings.json`、`.claude/settings.json`）與 workspace MCP server 也會跑，
+  而 hook 指令可以寫檔、可以連網。`COPILOT_ALLOW_PROCESS_SPAWN=0` 擋得住，但 Copilot 自己也登入不了
+  （實測 1.0.124 回 `No authentication information found`），所以沒有採用。
 - Copilot **每輪消耗一次 premium request**（實測兩輪累計 2），視窗頂部要顯示這場已用幾次。
 - 結論與分歧整理需要結構化輸出：Claude 有 `--json-schema`、agy 有 `--json-schema`、
   Copilot 沒有，若寫結論的成員選 Copilot，要請它以文字回 JSON 並寬鬆解析。

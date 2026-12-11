@@ -193,3 +193,7 @@ export function stillQueued(pending, entries) {
 
 export const queuedLabel = (speaking) =>
   speaking ? `queued — delivered after ${speaking} finishes` : "queued — delivered shortly";
+
+// Member text is Markdown from a CLI the repo can steer: an image (`![x](https://host/?d=…)`,
+// or the reference form `![x][r]`) could make the view fetch a URL. Escaping `![` keeps it text.
+export const noImages = (text) => String(text ?? "").replace(/!\[/g, "!\\[");

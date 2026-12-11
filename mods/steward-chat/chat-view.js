@@ -9,11 +9,11 @@ import { v_flex, h_flex, InputState, Input, ScrollHandle, Scrollbar, TextView } 
 import { exec, hc, run, appHome, spaces, focused, theme, checking, readTextFile, window } from "herdr";
 import { runnerPath, ensureRunner } from "./launch.js";
 import { messages } from "./record.js";
-import { POLL_MS, poll, pollDue, transition, findChatTab, shouldEnsure, recordPathOf } from "./watch.js";
+import { POLL_MS, poll, pollDue, transition, findChatTab, ensureStep, recordPathOf } from "./watch.js";
 import {
   roundText, statusText, chips, premiumText, colorOf, entryLabel, latest,
   controls, inboxArgs, runnerAnswer, todoRows, issuesText, conclusionBody, entryKeys, textHash, waitingHint,
-  queuedItem, stillQueued, queuedLabel, PENDING_WARNING,
+  queuedItem, stillQueued, queuedLabel, noImages, PENDING_WARNING,
 } from "./chat-model.js";
 
 const SPINNER = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
@@ -36,6 +36,7 @@ export default class ChatView extends View {
     // The launchers (start, reopen) start the runner; this view only takes over a runner
     // that died, so its first attempt waits STALE_MS from now (two launchers would race).
     this.lastEnsure = Date.now();
+    this.staleSince = null;    // when the beat was first seen stale (ensureStep)
     this.ensureError = "";
     this.banner = null;        // { title, body } of a status change seen while open
     this.busy = null;          // the inbox command in flight
@@ -104,7 +105,11 @@ export default class ChatView extends View {
     this.where = findChatTab(spaces(), this.initFocus, state.title, this.where);
     this.initFocus = null; // only the first lookup may take the focused tab
     const now = Date.now();
-    if (!shouldEnsure(state, now, this.lastEnsure)) {
+    // A failed read keeps the old state: its beat says nothing about the runner now.
+    if (this.snap.error) return;
+    const step = ensureStep(state, now, this.lastEnsure, this.staleSince);
+    this.staleSince = step.staleSince;
+    if (!step.go) {
       if (state.status === "ended") this.ensureError = "";
       return;
     }
@@ -149,6 +154,13 @@ export default class ChatView extends View {
       this.busy = cmd;
       this.error = "";
       this.notice = "";
+      // Queued before the command runs, with the record as it is now: a poll that lands before
+      // exec answers then already sees the item, and clears it once the record holds the text.
+      const item = withText ? queuedItem(cmd, text, this.entries) : null;
+      if (item) this.queued = [...this.queued, item];
+      const unqueue = () => {
+        if (item) this.queued = this.queued.filter((q) => q !== item);
+      };
       cx.notify();
       cx.spawn(async (cx) => {
         try {
@@ -156,16 +168,15 @@ export default class ChatView extends View {
           const a = runnerAnswer(r);
           if (a.error) {
             this.error = a.error;
+            unqueue();
           } else {
-            if (withText) {
-              this.input.set_value("");
-              this.queued = [...this.queued, queuedItem(cmd, text, this.entries)];
-            }
+            if (withText) this.input.set_value("");
             this.notice = cmd === "say" ? "Sent: the next speaker reads it." : "";
             this.follow = true;
           }
         } catch (e) {
           this.error = message(e);
+          unqueue();
         }
         this.busy = null;
         cx.notify();
@@ -288,7 +299,7 @@ export default class ChatView extends View {
         .child(div().text_size(12).font_semibold().text_color(color).child(entryLabel(e, state)))
         .child(div().text_size(11).text_color(t.dim).child(e.time)))
       .child(div().pl(10).border_l(2).border_color(color).text_size(note ? 12 : 13).text_color(note ? t.muted : t.foreground)
-        .child(TextView.markdown(`sc-m-${key}`, e.text || " ").raw_html(false).selectable(true)));
+        .child(TextView.markdown(`sc-m-${key}`, noImages(e.text) || " ").raw_html(false).selectable(true)));
   }
 
   // A sent message the runner has not taken from its inbox yet: dim, with what it waits for.
@@ -305,7 +316,7 @@ export default class ChatView extends View {
       .child(h_flex().gap(8).items_baseline()
         .child(div().text_size(12).font_semibold().child(title))
         .child(div().text_size(11).text_color(t.dim).child(`${e.who} · ${e.time}`)))
-      .child(TextView.markdown(id, e.text || " ").raw_html(false).selectable(true));
+      .child(TextView.markdown(id, noImages(e.text) || " ").raw_html(false).selectable(true));
   }
 
   todos(t, state) {

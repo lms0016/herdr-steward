@@ -12,7 +12,8 @@
 //     child      spawn a long-lived grandchild and write its pid to that path
 //     premium    copilot: usage.premiumRequests of the result (the real CLI's per-session total)
 //     session    copilot: the result's sessionId
-// STEWARD_CHAT_FAKE_LOG: append one JSON line per call { source, scribe, argv, cwd, stdin, env }.
+// STEWARD_CHAT_FAKE_LOG: append one JSON line per call { source, scribe, argv, cwd, stdin, env, copilotEnv }.
+//   env: the CLAUDECODE / CLAUDE_CODE_* names it got; copilotEnv: its COPILOT_ALLOW_* variables.
 
 import { readFileSync, writeFileSync, appendFileSync, existsSync } from "node:fs";
 import { spawn } from "node:child_process";
@@ -35,7 +36,8 @@ else if (stdin.includes(MARKER)) schema = JSON.parse(stdin.slice(stdin.indexOf(M
 const log = process.env.STEWARD_CHAT_FAKE_LOG;
 if (log) {
   const env = Object.keys(process.env).filter((k) => k === "CLAUDECODE" || k.startsWith("CLAUDE_CODE_"));
-  appendFileSync(log, JSON.stringify({ source, scribe: !!schema, argv, cwd: process.cwd(), stdin, env }) + "\n");
+  const copilotEnv = Object.fromEntries(Object.entries(process.env).filter(([k]) => /^COPILOT_ALLOW_/i.test(k)));
+  appendFileSync(log, JSON.stringify({ source, scribe: !!schema, argv, cwd: process.cwd(), stdin, env, copilotEnv }) + "\n");
 }
 
 let entry;

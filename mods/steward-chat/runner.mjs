@@ -14,7 +14,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { newTurns, addMessage, nextSpeaker, moreRound } from "./turns.js";
-import { SOURCES, memberCall, scribeCall, parseReply, structured, premiumDelta } from "./sources.js";
+import { SOURCES, memberCall, scribeCall, parseReply, structured, premiumDelta, oneLine } from "./sources.js";
 import { slug as makeSlug, header, entry } from "./record.js";
 import { memberNames, defaultScribe } from "./names.js";
 import {
@@ -46,7 +46,6 @@ function fail(message) {
   throw new Exit();
 }
 
-const oneLine = (s) => String(s ?? "").replace(/\s+/g, " ").trim().slice(0, 300);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function flags(argv) {
@@ -143,6 +142,10 @@ function cmdNew(argv) {
     runner: { id: null, beat: 0 },
   };
   let record = header(state);
+  // The git-status alarm is the only read-only check besides the flags: say when it cannot work.
+  for (const m of members) {
+    if (!gitStatus(m.folder, repo)) record += entry("note", "runner", `${m.name}: not a git repo, read-only alarm off`, now);
+  }
   if (f.say && f.say.trim()) {
     record += entry("owner", "owner", f.say, now);
     state.turns = addMessage(turns, "owner", f.say);
@@ -272,17 +275,17 @@ class Runner {
   async invoke(member, call, prompt) {
     const resolved = resolveBin(call.bin);
     if (!resolved) return { error: `${call.bin} not found on PATH`, changed: [] };
-    const before = gitStatus(member.folder);
+    const before = gitStatus(member.folder, this.state.repo);
     const r = await run(command(resolved, call.args), {
       cwd: member.folder,
       stdin: call.stdin(prompt),
       timeoutMs: TURN_MS,
-      env: childEnv(),
+      env: childEnv(process.env, call),
       onLine: call.guard || null,
       onSpawn: (c) => (this.child = c),
     });
     this.child = null;
-    const changed = before ? changedPaths(before, gitStatus(member.folder)) : [];
+    const changed = before ? changedPaths(before, gitStatus(member.folder, this.state.repo)) : [];
     if (r.guard) return { error: r.guard, guard: r.guard, changed };
     if (r.timedOut) return { error: `timed out after ${Math.round(TURN_MS / 1000)} s`, changed };
     try {

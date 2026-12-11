@@ -74,12 +74,25 @@ export function findChatTab(spaceList, focused, title, prev) {
   return pick ? { space: pick.space, tab: pick.tab } : null;
 }
 
-// Whether to (re)start the runner now: the discussion is not over, its beat is stale, and the
-// last attempt is at least STALE_MS old (a runner that fails to start is not retried every poll).
+// Whether a restart is due: the discussion is not over, its beat is stale, and the last attempt
+// is at least STALE_MS old (a runner that fails to start is not retried every poll).
 export function shouldEnsure(state, now, lastAttempt) {
   if (!state || state.status === "ended") return false;
   if (now - Number(state.runner?.beat ?? 0) < STALE_MS) return false;
   return now - lastAttempt >= STALE_MS;
+}
+
+// The runner's beat period (store.mjs BEAT_MS, 5 s) plus 1 s.
+export const RECHECK_MS = 6000;
+
+// Whether to restart the runner now. A stale beat seen for the first time may only mean the
+// host just woke from sleep and the runner has not beaten yet, so it must still be stale
+// RECHECK_MS later. staleSince: when shouldEnsure first held (null: not yet). Returns the next one.
+export function ensureStep(state, now, lastAttempt, staleSince) {
+  if (!shouldEnsure(state, now, lastAttempt)) return { go: false, staleSince: null };
+  if (staleSince == null) return { go: false, staleSince: now };
+  if (now - staleSince < RECHECK_MS) return { go: false, staleSince };
+  return { go: true, staleSince: null };
 }
 
 // Whether this timer tick should poll: every tick unless the discussion has ended, then every

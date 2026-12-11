@@ -73,13 +73,18 @@ function build(member, schema) {
       guard: agyGuard,
     };
   }
-  const args = ["--output-format", "json", "--available-tools", "view", "--no-ask-user"];
+  const args = ["--output-format", "json", "--available-tools", "view", "--no-ask-user", "--disable-builtin-mcps"];
   if (m.model) args.push("--model", m.model);
   if (session) args.push(`--resume=${session}`);
   const tail = schema
     ? "\n\nReply with only a JSON object matching this JSON schema:\n" + JSON.stringify(schema)
     : "";
-  return { bin: "copilot", args, stdin: (p) => p + tail };
+  // COPILOT_ALLOW_ALL=true would trust the folder and load its hooks and MCP servers.
+  // Residual risk: Copilot has no flag or variable that turns hooks off, so user hooks
+  // (~/.copilot/hooks) always run, and repository hooks and workspace MCP servers run in a
+  // folder the user trusted. COPILOT_ALLOW_PROCESS_SPAWN=0 would stop them but also stops
+  // Copilot's own sign-in ("No authentication information found", 1.0.124, 2026-12-11).
+  return { bin: "copilot", args, stdin: (p) => p + tail, unsetEnv: ["COPILOT_ALLOW_ALL"] };
 }
 
 export function memberCall(member) {
@@ -90,8 +95,13 @@ export function scribeCall(member, schema) {
   return build(member, schema || {});
 }
 
-function oneLine(s) {
-  return String(s == null ? "" : s).replace(/\s+/g, " ").trim().slice(0, 300);
+// One short line of CLI text for notes and the runner's terminal. Control characters go, so
+// output cannot print its own escape sequences (OSC 7501, OSC 52, OSC 8) into that terminal.
+// eslint-disable-next-line no-control-regex
+const CONTROL_RE = /[\x00-\x08\x0b-\x1f\x7f-\x9f]/g;
+
+export function oneLine(s) {
+  return String(s == null ? "" : s).replace(/\s+/g, " ").replace(CONTROL_RE, "").trim().slice(0, 300);
 }
 
 function jsonLines(stdout) {
