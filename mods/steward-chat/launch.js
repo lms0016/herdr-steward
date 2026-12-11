@@ -27,8 +27,21 @@ function lastJson(stdout) {
   }
 }
 
-const errorText = (r, fallback) =>
-  lastJson(r?.stdout)?.error || String(r?.stderr ?? "").trim() || String(r?.stdout ?? "").trim() || fallback;
+// The error a runner or hc printed as JSON, on stdout or stderr: a string, or hc's
+// { kind, message, hint } object. Null when neither stream ends in such a line.
+function jsonError(r) {
+  for (const stream of [r?.stdout, r?.stderr]) {
+    const e = lastJson(stream)?.error;
+    if (e) return e;
+  }
+  return null;
+}
+
+const errorText = (r, fallback) => {
+  const e = jsonError(r);
+  if (e) return typeof e === "string" ? e : String(e.message ?? JSON.stringify(e));
+  return String(r?.stderr ?? "").trim() || String(r?.stdout ?? "").trim() || fallback;
+};
 
 export async function checkNode(io) {
   try {
@@ -90,6 +103,9 @@ export async function ensureRunner(io, statePath, state, where) {
   try {
     const r = await io.hc(args);
     if (r.code === 0) return { ok: true };
+    // Another launcher (the start form, a reopen, a chat view) started it a moment ago:
+    // a live terminal holds the runner's name, so the runner is there.
+    if (jsonError(r)?.kind === "name_taken") return { ok: true };
     return { ok: false, error: errorText(r, `hc run exited with ${r.code}`) };
   } catch (e) {
     return { ok: false, error: String(e?.message ?? e) };

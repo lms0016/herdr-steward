@@ -195,3 +195,10 @@ test("pollDue: every tick while live, every ENDED_POLL_MS once ended, always whe
   assert.equal(pollDue(state({ status: "ended" }), NOW, NOW - ENDED_POLL_MS, false), true);
   assert.equal(pollDue(state({ status: "ended" }), NOW, NOW - 3000, true), true);
 });
+
+test("shouldEnsure: a just-opened view (lastAttempt = its start) waits STALE_MS, even with beat 0", () => {
+  const fresh = state({ runner: { id: null, beat: 0 } });
+  assert.equal(shouldEnsure(fresh, NOW, NOW), false);
+  assert.equal(shouldEnsure(fresh, NOW + STALE_MS - 1, NOW), false);
+  assert.equal(shouldEnsure(fresh, NOW + STALE_MS, NOW), true);
+});

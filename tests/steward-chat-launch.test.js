@@ -398,3 +398,27 @@ test("reopenDiscussion with a tab id that is gone opens a new tab", async () => 
   const r = await reopenDiscussion(io, STATE_PATH, "s1", "tab-gone");
   assert.deepEqual(r, { ok: true, state: STATE_PATH, tab: "tab9" });
 });
+
+// ---------------------------------------------------------------- one launcher per discussion
+
+const hcError = (kind, message) => JSON.stringify({ error: { hint: "pick another name, or kill the one holding it", kind, message } });
+
+test("ensureRunner: name_taken means another launcher's runner is live, so ok", async () => {
+  for (const r of [
+    { code: 1, stdout: hcError("name_taken", "a live terminal is already named \"sc-01234567\"") + "\n", stderr: "" },
+    { code: 1, stdout: "", stderr: hcError("name_taken", "a live terminal is already named \"sc-01234567\"") + "\n" },
+  ]) {
+    const io = fakeIo({ hcQueue: [ok({}), ok({}), r] });
+    assert.deepEqual(await ensureRunner(io, STATE_PATH, state(), WHERE), { ok: true });
+  }
+});
+
+test("ensureRunner shows only the message of an hc error object", async () => {
+  for (const r of [
+    { code: 1, stdout: hcError("bad_cwd", "no such folder") + "\n", stderr: "" },
+    { code: 1, stdout: "", stderr: hcError("bad_cwd", "no such folder") + "\n" },
+  ]) {
+    const io = fakeIo({ hcQueue: [ok({}), ok({}), r] });
+    assert.deepEqual(await ensureRunner(io, STATE_PATH, state(), WHERE), { ok: false, error: "no such folder" });
+  }
+});

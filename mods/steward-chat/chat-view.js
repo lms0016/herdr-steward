@@ -32,7 +32,9 @@ export default class ChatView extends View {
     this.follow = true;        // scroll to the end on the next render
     this.where = null;         // { space, tab } of this chat tab, once found
     this.initFocus = focused(); // the tab shown when this view first appeared
-    this.lastEnsure = 0;
+    // The launchers (start, reopen) start the runner; this view only takes over a runner
+    // that died, so its first attempt waits STALE_MS from now (two launchers would race).
+    this.lastEnsure = Date.now();
     this.ensureError = "";
     this.banner = null;        // { title, body } of a status change seen while open
     this.busy = null;          // the inbox command in flight
