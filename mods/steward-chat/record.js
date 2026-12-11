@@ -31,11 +31,12 @@ export function slug(topic, taken, now) {
   if (!s) {
     s = `chat-${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}`;
   }
-  const used = taken || [];
-  if (!used.includes(s)) return s;
+  // Compare case-insensitively: Windows and macOS file systems treat names that differ in case as one file.
+  const used = (taken || []).map((t) => String(t).toLowerCase());
+  if (!used.includes(s.toLowerCase())) return s;
   for (let n = 2; ; n++) {
     const c = `${s}-${n}`;
-    if (!used.includes(c)) return c;
+    if (!used.includes(c.toLowerCase())) return c;
   }
 }
 

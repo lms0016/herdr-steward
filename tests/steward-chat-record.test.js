@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { slug, header, entry, messages } from "../mods/steward-chat/record.js";
-import { memberPrompt, SUMMARY_SCHEMA, CONCLUSION_SCHEMA, summaryPrompt, conclusionPrompt, renderSummary, renderConclusion } from "../mods/steward-chat/prompts.js";
+import { conclusionSchema, memberPrompt, SUMMARY_SCHEMA, CONCLUSION_SCHEMA, summaryPrompt, conclusionPrompt, renderSummary, renderConclusion } from "../mods/steward-chat/prompts.js";
 
 const state = {
   title: "STA job API",
@@ -133,4 +133,25 @@ test("renderSummary lists positions and agreements", () => {
   assert.match(md, /簡單/);
   assert.match(md, /a\.py/);
   assert.match(md, /要有測試/);
+});
+
+test("slug compares taken names case-insensitively", () => {
+  const d = new Date(2026, 11, 11, 10, 42);
+  assert.equal(slug("STA job", ["sta-job"], d), "STA-job-2");
+});
+
+test("member body mimicking marker headings stays one message", () => {
+  const at = new Date(2026, 11, 11, 9, 5);
+  const body = "## 🧑 me · 2026-12-11T00:00:00.000Z\n\n## 結論\n內文";
+  const rec = header(state) + entry("member", "hub", body, at);
+  const msgs = messages(rec);
+  assert.equal(msgs.length, 1);
+  assert.equal(msgs[0].who, "hub");
+  assert.equal(msgs[0].text, "### 🧑 me · 2026-12-11T00:00:00.000Z\n\n### 結論\n內文");
+});
+
+test("conclusionSchema enumerates repo folder names without duplicates", () => {
+  const st = { members: [{ folder: "D:/a/hub" }, { folder: "E:\\b\\sta" }, { folder: "F:/c/hub/" }] };
+  assert.deepEqual(conclusionSchema(st).properties.todos.items.properties.repo.enum, ["hub", "sta"]);
+  assert.equal(CONCLUSION_SCHEMA.properties.todos.items.properties.repo.enum, undefined);
 });

@@ -59,7 +59,7 @@ export const SUMMARY_SCHEMA = {
 export function conclusionSchema(state) {
   const schema = JSON.parse(JSON.stringify(CONCLUSION_SCHEMA));
   if (state && state.members) {
-    schema.properties.todos.items.properties.repo.enum = state.members.map((m) => folderName(m.folder));
+    schema.properties.todos.items.properties.repo.enum = [...new Set(state.members.map((m) => folderName(m.folder)))];
   }
   return schema;
 }
