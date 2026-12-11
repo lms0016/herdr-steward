@@ -42,6 +42,7 @@ bash scripts/deploy.sh
 | `mods/steward-viewer/` | 中間分頁的唯讀檔案檢視器，由 steward-files 的「Open in center」開啟；選一段按 Ask 可直接問 agent（見下方） |
 | `mods/steward-changes/` | 右側 Changes 面板（內建 `changes` 0.1.21 複製版）：檔案右鍵可把 diff 開到中間分頁、複製路徑（見下方） |
 | `mods/steward-diff/` | 中間分頁的左右對照 diff，由 steward-changes 的「Open diff in center」開啟 |
+| `mods/steward-chat/` | 讓 claude、agy、copilot 針對一個做法或跨 repo 介面輪流討論，由你主持；唯讀、不上網，結論可勾選開成 issue（見下方） |
 | `tests/` | 不需要 Herdr 就能跑的測試：`node --test tests/*.test.js` |
 
 之前的 `file-viewer`、`diff-viewer` 與 Files、Changes、`main` 的複製版已在 2026-12-07 移除，
@@ -246,6 +247,75 @@ Windows 用 `"ctrl-shift-s": "mod.open:snip"`。
   會送給在那個 worktree 的 session。同一層有好幾個時，先選有焦點的，再選最近有動靜的。
 - 貼上時會暫時借用剪貼簿，約 1 秒後換回原本的內容。
 - 沒有 agent 在那個資料夾時不跳走，位置留在剪貼簿（不還原），右下角提示 `No agent in this folder · quote copied`。
+
+## steward-chat
+
+讓幾家 AI CLI（`claude`、`agy`、`copilot`）針對同一件事輪流討論：某個 feature 或 issue 要怎麼做，或兩個 repo 之間的介面怎麼對齊。
+成員全程**唯讀、不上網**。每圈依成員順序各講一次，自動接著下一圈，跑滿圈數上限就停下來，由你裁決；
+結束時產生結論與待辦，勾選後才開成 issue。討論不動手實作：結論帶回平常的 session 再做。
+
+用指令面板的「Start a discussion」打開開場表單（沒有預設快捷鍵，要綁用 `steward-settings`）。表單欄位：
+
+- **Topic**：討論主題，也是檔名與分頁名（`💬 <主題>`）。
+- **Main repo**：紀錄放在這個 repo 底下，預設是目前 Space 的資料夾。
+- **Members**：每位成員是「資料夾 ＋ 來源」，可加多位。單一 repo 就是同一個資料夾配不同來源；
+  跨 repo 是不同資料夾。顯示名預設是資料夾名，同名時加來源，例如 `hub-claude`。
+- **Rounds**：圈數上限，預設 3。
+- **Scribe**：寫結論的成員，預設第一個 Claude 成員。
+- **Opening message**：開場白（選填）。
+- 表單下方列出這個 repo 的**舊討論**，點一下就打開那場的分頁。
+
+只能選這台電腦上的資料夾。按 Start 後會開一個聊天分頁，並在 herdr-core 用獨立的 terminal 啟動主持程式（`runner.mjs`）。
+
+### 聊天分頁
+
+頂端是主題、第幾圈、狀態、每位成員一個標籤（正在講的有 ●），以及 Copilot 已用的 premium request 數。
+在輸入框打字按 Enter 或 Send 就是插話，下一位發言者會讀到；訊息裡的 `@名字` 讓被點名的成員插隊成為下一位
+（成員發言觸發的插隊每圈最多 2 次）。各狀態的按鈕：
+
+| 狀態 | 按鈕 |
+| --- | --- |
+| running | Send、Pause、End |
+| paused | Send、Resume、End |
+| waiting（跑滿圈數，等你裁決） | Decide、One more round、End without ruling；訊息區下方有「Disagreements」整理 |
+| stuck（連續失敗或唯讀警報） | Send、Resume、End；停下的原因顯示在底部 |
+| ended | 結論與待辦清單；勾選後按「Open N issue(s)」，開在各項指定的 repo |
+
+Decide 要先在輸入框打一句裁決，會以「Owner 裁決」寫進紀錄並接著產生結論；One more round 把上限加 1。
+Pause 是講完目前這位才停。
+
+主持程式把狀態回報給 Herdr：waiting 與 stuck 時該分頁顯示「Needs you」並跳通知。
+這要靠主持程式的 terminal 掛在聊天分頁底下，所以 Herdr 重開後要把聊天分頁再打開才收得到。
+
+### 需要
+
+- `node` 在 PATH 上（表單會檢查，找不到會顯示錯誤）。
+- 已登入的 `claude`、`agy`、`copilot`（只用到的來源要有）。
+- **在 Antigravity 的設定裡關掉「用你的資料訓練模型」。** 紀錄裡有 Claude 的輸出，被拿去訓練會違反 Anthropic 的使用政策。
+- Copilot 每發言一次耗用一次 premium request，次數顯示在頂端列。額度照用：3 位成員 × 3 圈就是 9 次呼叫。
+
+### 紀錄
+
+放在主 repo 的 `doc/chat/`：
+
+| 檔案 | 內容 |
+| --- | --- |
+| `<slug>.md` | 給人讀的紀錄：發言、Owner 裁決、分歧整理、結論、開好的 issue 編號 |
+| `<slug>.json` | 狀態，只有主持程式寫 |
+| `<slug>.inbox/` | 插話與按鈕指令，一則一檔，主持程式讀完處理 |
+| `<slug>.lock` | 一場一個主持程式的鎖 |
+
+這些檔案會出現在 repo 的未提交變更裡，要不要 commit 由你決定。
+
+### 唯讀與限制
+
+- 唯讀與離線靠各家 CLI 的旗標保證，旗標在 `mods/steward-chat/sources.js`：claude 只給 `Read,Grep,Glob`、不載入 MCP 與 hooks；
+  agy 用 `--sandbox` 加 deny 規則；copilot 只給 `view`。
+- 每輪前後比對成員資料夾的 `git status`，有變更（或 agy 用了寫入工具）就整場停在 stuck 並列出路徑。
+- 一場討論只有一個主持程式（`.lock` 加每 5 秒一次的心跳）。關掉分頁或 Herdr 時討論可繼續跑；
+  主持程式不在了（心跳過期 30 秒）時，再打開聊天分頁會自動從狀態檔接著跑。
+- 每位成員一輪最多 15 分鐘，逾時記一筆並換下一位；同一位連續失敗兩次就停在 stuck。
+- 只做這台電腦的資料夾。
 
 ## 修改內建 mod 或 layout
 
