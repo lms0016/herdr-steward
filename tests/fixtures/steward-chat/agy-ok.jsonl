@@ -1,0 +1,5 @@
+{"event":"init","conversation_id":"08237620-04f7-4b0c-bcf9-7e2803277ae2","init":{"cwd":"C:/Users/USER/scratch","permission_mode":"request-review"}}
+{"event":"step_update","step_update":{"conversation_id":"08237620-04f7-4b0c-bcf9-7e2803277ae2","step_index":0,"state":"DONE","step_type":"user_input"}}
+{"event":"step_update","step_update":{"conversation_id":"08237620-04f7-4b0c-bcf9-7e2803277ae2","step_index":1,"state":"ACTIVE","step_type":"agent_response","text_delta":"PONG"}}
+{"event":"step_update","step_update":{"conversation_id":"08237620-04f7-4b0c-bcf9-7e2803277ae2","step_index":1,"state":"DONE","step_type":"agent_response","text_delta":"\n","duration_seconds":2.3729534,"usage":{"input_tokens":16618,"output_tokens":5,"thinking_tokens":0,"cache_read_tokens":0,"total_tokens":16623}}}
+{"event":"result","result":{"conversation_id":"08237620-04f7-4b0c-bcf9-7e2803277ae2","status":"SUCCESS","response":"PONG\n","duration_seconds":2.5159023,"num_turns":1,"usage":{"input_tokens":16618,"output_tokens":5,"thinking_tokens":0,"cache_read_tokens":0,"total_tokens":16623}}}
