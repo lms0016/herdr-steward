@@ -10,6 +10,8 @@
 //     fixture    print that fixture file as-is
 //     sleep      wait that many ms before answering
 //     child      spawn a long-lived grandchild and write its pid to that path
+//     premium    copilot: usage.premiumRequests of the result (the real CLI's per-session total)
+//     session    copilot: the result's sessionId
 // STEWARD_CHAT_FAKE_LOG: append one JSON line per call { source, scribe, argv, cwd, stdin, env }.
 
 import { readFileSync, writeFileSync, appendFileSync, existsSync } from "node:fs";
@@ -109,6 +111,8 @@ if (source === "claude") {
     .map((line) => {
       const j = JSON.parse(line);
       if (j.type === "assistant.message") j.data.content = structured ? JSON.stringify(structured) : text;
+      if (j.type === "result" && entry.premium !== undefined) j.usage.premiumRequests = entry.premium;
+      if (j.type === "result" && entry.session) j.sessionId = entry.session;
       return JSON.stringify(j);
     });
   process.stdout.write(out.join("\n") + "\n");

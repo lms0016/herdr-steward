@@ -14,7 +14,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { newTurns, addMessage, nextSpeaker, moreRound } from "./turns.js";
-import { SOURCES, memberCall, scribeCall, parseReply, structured } from "./sources.js";
+import { SOURCES, memberCall, scribeCall, parseReply, structured, premiumDelta } from "./sources.js";
 import { slug as makeSlug, header, entry } from "./record.js";
 import { memberNames, defaultScribe } from "./names.js";
 import {
@@ -324,6 +324,7 @@ class Runner {
     this.startCall(m.name);
     const text = this.record();
     const first = !m.session;
+    const sessionBefore = m.session;
     let res;
     try {
       const call = memberCall(m);
@@ -337,7 +338,9 @@ class Runner {
       this.append("member", m.name, res.reply.text || "(empty reply)");
       if (res.reply.session && SESSION_RE.test(res.reply.session)) m.session = res.reply.session;
       m.seen = this.record().length;
-      s.premium += res.reply.premium || 0;
+      const used = premiumDelta(m, sessionBefore, res.reply);
+      s.premium += used.add;
+      m.premiumSeen = used.seen;
       m.failures = 0;
       s.turns = addMessage(s.turns, m.name, res.reply.text);
     } else {
@@ -358,6 +361,7 @@ class Runner {
     try {
       res = await this.invoke(m, scribeCall(m, schema), prompt);
       if (res.reply) {
+        // A scribe run is a fresh session: its total is all this call's.
         s.premium += res.reply.premium || 0;
         obj = structured(res.reply);
         this.append(kind, m.name, render(obj));

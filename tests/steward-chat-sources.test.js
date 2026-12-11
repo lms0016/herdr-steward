@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { SOURCES, memberCall, scribeCall, parseReply, structured } from "../mods/steward-chat/sources.js";
+import { SOURCES, memberCall, scribeCall, parseReply, structured, premiumDelta } from "../mods/steward-chat/sources.js";
 
 const fx = (name) => readFileSync(new URL(`./fixtures/steward-chat/${name}`, import.meta.url), "utf8");
 const has = (args, ...seq) => args.join("\u0000").includes(seq.join("\u0000"));
@@ -189,4 +189,19 @@ test("structured parses bare JSON and throws otherwise", () => {
   assert.deepEqual(structured({ text: '{"a":1}', structured: null }), { a: 1 });
   assert.throws(() => structured({ text: "no json here", structured: null }), Error);
   assert.throws(() => structured({ text: "{broken", structured: null }), Error);
+});
+
+test("premiumDelta: Copilot's count is per session, so only the increase is added", () => {
+  const m = { premiumSeen: 0 };
+  let d = premiumDelta(m, null, { premium: 1, session: "a" });
+  assert.deepEqual(d, { add: 1, seen: 1 });
+  d = premiumDelta({ premiumSeen: 1 }, "a", { premium: 2, session: "a" });
+  assert.deepEqual(d, { add: 1, seen: 2 });
+  d = premiumDelta({ premiumSeen: 2 }, "a", { premium: 3, session: "a" });
+  assert.deepEqual(d, { add: 1, seen: 3 });
+  // A new session id starts from 0.
+  assert.deepEqual(premiumDelta({ premiumSeen: 3 }, "a", { premium: 1, session: "b" }), { add: 1, seen: 1 });
+  // Never negative; sources without premium add nothing.
+  assert.deepEqual(premiumDelta({ premiumSeen: 3 }, "a", { premium: 2, session: "a" }), { add: 0, seen: 2 });
+  assert.deepEqual(premiumDelta({}, "x", { premium: 0, session: "x" }), { add: 0, seen: 0 });
 });

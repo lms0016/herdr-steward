@@ -518,3 +518,32 @@ test("lock takeover: only one of two takers wins a stale lock and no stale file 
   assert.ok(owns(p, a));
   assert.deepEqual(fs.readdirSync(path.dirname(p.lock)).filter((n) => n.includes(".lock.")), []);
 });
+
+const claudeAndCopilot = (sb) => [
+  { folder: sb.hub, source: "claude" },
+  { folder: sb.sta, source: "copilot" },
+];
+
+test("premium: Copilot's per-session totals 1, 2, 3 over three turns count 3", async (t) => {
+  const sb = sandbox(t);
+  sb.script({ copilot: [1, 2, 3].map((premium) => ({ text: `turn ${premium}`, premium, session: "sess-a" })) });
+  const statePath = newChat(sb, claudeAndCopilot(sb), ["--rounds", "3"]);
+  const run = startRun(sb, statePath);
+  await waitFor(statusIs(statePath, "waiting"), "waiting");
+  cli(sb, ["quit", statePath]);
+  assert.equal(await run.done, 0, run.err());
+  const s = readState(statePath);
+  assert.equal(s.premium, 3);
+  assert.equal(s.members[1].premiumSeen, 3);
+});
+
+test("premium: a new Copilot session that reports 1 adds 1", async (t) => {
+  const sb = sandbox(t);
+  sb.script({ copilot: [{ text: "one", premium: 1, session: "sess-a" }, { text: "two", premium: 1, session: "sess-b" }] });
+  const statePath = newChat(sb, claudeAndCopilot(sb), ["--rounds", "2"]);
+  const run = startRun(sb, statePath);
+  await waitFor(statusIs(statePath, "waiting"), "waiting");
+  cli(sb, ["quit", statePath]);
+  assert.equal(await run.done, 0, run.err());
+  assert.equal(readState(statePath).premium, 2);
+});

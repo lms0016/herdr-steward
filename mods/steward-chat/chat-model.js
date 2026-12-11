@@ -164,3 +164,32 @@ export function entryKeys(entries) {
 
 // Enter while waiting never sends a ruling: it says which button does.
 export const waitingHint = (status) => (status === "waiting" ? "Use Decide to send a ruling." : "");
+
+// ---------------------------------------------------------------- queued owner messages
+// The runner reads its inbox only between turns, so a `say` or `decide` reaches the record
+// after the current speaker finishes. Until then the view lists it as queued.
+
+// The record trims text and turns "#"/"##" headings into "###": compare without either.
+const plain = (text) => String(text ?? "").replace(/^#+\s*/gm, "").replace(/\s+/g, " ").trim();
+
+const matches = (entries, kind, text) => entries.filter((e) => e.kind === kind && plain(e.text) === plain(text)).length;
+
+// A just-sent command as a queued item: `base` counts the same messages already in the record.
+export function queuedItem(cmd, text, entries) {
+  const kind = cmd === "decide" ? "decision" : "owner";
+  return { kind, text: String(text ?? "").trim(), base: matches(entries, kind, text) };
+}
+
+// The items the record does not hold yet. The n-th queued copy of one text needs base + n matches.
+export function stillQueued(pending, entries) {
+  const seen = new Map();
+  return pending.filter((p) => {
+    const key = `${p.kind}\n${plain(p.text)}`;
+    const n = (seen.get(key) ?? 0) + 1;
+    seen.set(key, n);
+    return matches(entries, p.kind, p.text) < p.base + n;
+  });
+}
+
+export const queuedLabel = (speaking) =>
+  speaking ? `queued — delivered after ${speaking} finishes` : "queued — delivered shortly";

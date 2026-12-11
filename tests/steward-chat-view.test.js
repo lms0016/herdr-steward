@@ -19,6 +19,9 @@ import {
   conclusionBody,
   entryKeys,
   waitingHint,
+  queuedItem,
+  stillQueued,
+  queuedLabel,
 } from "../mods/steward-chat/chat-model.js";
 
 function state(over = {}) {
@@ -159,4 +162,27 @@ test("entryKeys: content-stable and unique", () => {
 test("waitingHint asks for Decide only while waiting", () => {
   assert.equal(waitingHint("waiting"), "Use Decide to send a ruling.");
   assert.equal(waitingHint("running"), "");
+});
+
+test("queued messages stay until the record holds them, duplicates one by one", () => {
+  const owner = (text) => ({ kind: "owner", who: "owner", time: "10:00", text });
+  let entries = [owner("hello")];
+  const a = queuedItem("say", "hello", entries);
+  const b = queuedItem("say", "hello", entries);
+  const d = queuedItem("decide", "# Go SSE", entries);
+  assert.deepEqual(a, { kind: "owner", text: "hello", base: 1 });
+  assert.equal(d.kind, "decision");
+  let pending = [a, b, d];
+  assert.equal(stillQueued(pending, entries).length, 3);
+  entries = [...entries, owner("hello")];
+  pending = stillQueued(pending, entries);
+  assert.deepEqual(pending, [b, d]);
+  // The record rewrites headings ("# x" -> "### x"): still a match.
+  entries = [...entries, owner("hello"), { kind: "decision", who: "owner", time: "10:01", text: "### Go SSE" }];
+  assert.deepEqual(stillQueued(pending, entries), []);
+});
+
+test("queuedLabel names the speaker it waits for", () => {
+  assert.equal(queuedLabel("sta"), "queued — delivered after sta finishes");
+  assert.equal(queuedLabel(null), "queued — delivered shortly");
 });

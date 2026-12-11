@@ -166,3 +166,13 @@ export function structured(reply) {
     throw new Error(oneLine(`reply is not JSON: ${e.message}`));
   }
 }
+
+// Copilot's premiumRequests is the total of its session so far, and a resumed member keeps one
+// session. Returns what this call added and the total to remember (member.premiumSeen).
+// A call without a session before it, or one that answers with another session, starts at 0.
+export function premiumDelta(member, sessionBefore, reply) {
+  const value = Number(reply && reply.premium) || 0;
+  const fresh = !sessionBefore || !reply || reply.session !== sessionBefore;
+  const base = fresh ? 0 : Number(member && member.premiumSeen) || 0;
+  return { add: Math.max(0, value - base), seen: value };
+}

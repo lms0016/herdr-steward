@@ -12,7 +12,8 @@ import { messages } from "./record.js";
 import { POLL_MS, poll, pollDue, transition, findChatTab, shouldEnsure, recordPathOf } from "./watch.js";
 import {
   roundText, statusText, chips, premiumText, colorOf, entryLabel, latest,
-  controls, inboxArgs, runnerAnswer, todoRows, issuesText, conclusionBody, entryKeys, textHash, waitingHint, PENDING_WARNING,
+  controls, inboxArgs, runnerAnswer, todoRows, issuesText, conclusionBody, entryKeys, textHash, waitingHint,
+  queuedItem, stillQueued, queuedLabel, PENDING_WARNING,
 } from "./chat-model.js";
 
 const SPINNER = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
@@ -43,6 +44,7 @@ export default class ChatView extends View {
     this.selected = new Set(); // to-do indices ticked for issues
     this.issuesBusy = false;
     this.issues = null;        // issuesText(...) of the last run
+    this.queued = [];          // sent say/decide texts the record does not hold yet
     this.input = InputState.new({ placeholder: "Say something, or @name to call on a member…" });
     this.input.on("submit", (_e, cx) => this.submit(cx));
     this.scroll = ScrollHandle.new();
@@ -77,6 +79,7 @@ export default class ChatView extends View {
         if (snap.record !== this.snap?.record) {
           if (this.atEnd()) this.follow = true;
           this.entries = snap.record ? messages(snap.record) : [];
+          this.queued = stillQueued(this.queued, this.entries);
         }
         if (snap.state && prev) {
           const news = transition(prev, snap.state);
@@ -154,7 +157,10 @@ export default class ChatView extends View {
           if (a.error) {
             this.error = a.error;
           } else {
-            if (withText) this.input.set_value("");
+            if (withText) {
+              this.input.set_value("");
+              this.queued = [...this.queued, queuedItem(cmd, text, this.entries)];
+            }
             this.notice = cmd === "say" ? "Sent: the next speaker reads it." : "";
             this.follow = true;
           }
@@ -254,6 +260,7 @@ export default class ChatView extends View {
     const shown = this.entries.filter((e) => e !== panelSummary && e !== panelConclusion);
     const keys = entryKeys(shown);
     const items = shown.map((e, i) => this.entry(t, state, e, keys[i]));
+    this.queued.forEach((q, i) => items.push(this.queuedRow(t, state, q, i)));
     if (state.speaking) {
       items.push(h_flex().gap(6).items_center().text_size(12).text_color(t.muted)
         .child(div().w(12).flex_none().frames(SPINNER, 90).child(SPINNER[0]))
@@ -282,6 +289,15 @@ export default class ChatView extends View {
         .child(div().text_size(11).text_color(t.dim).child(e.time)))
       .child(div().pl(10).border_l(2).border_color(color).text_size(note ? 12 : 13).text_color(note ? t.muted : t.foreground)
         .child(TextView.markdown(`sc-m-${key}`, e.text || " ").raw_html(false).selectable(true)));
+  }
+
+  // A sent message the runner has not taken from its inbox yet: dim, with what it waits for.
+  queuedRow(t, state, q, i) {
+    return v_flex().id(`sc-q-${i}`).flex_none().gap(3).opacity(0.6)
+      .child(h_flex().gap(8).items_baseline()
+        .child(div().text_size(12).font_semibold().text_color(t.accent).child(q.kind === "decision" ? "Your ruling" : "You"))
+        .child(div().text_size(11).text_color(t.dim).child(queuedLabel(state.speaking))))
+      .child(div().pl(10).border_l(2).border_color(t.dim).text_size(13).text_color(t.muted).selectable().child(q.text));
   }
 
   panel(t, title, e, id) {
