@@ -1,0 +1,8 @@
+{
+  "place": "none",
+  "title": "Discussion",
+  "overlay": { "kind": "dialog", "width": 720, "height": 0.8 },
+  "palette": [
+    { "title": "Start a discussion", "command": "mod.open", "args": { "name": "steward-chat" }, "words": "discussion chat agents roundtable" }
+  ]
+}

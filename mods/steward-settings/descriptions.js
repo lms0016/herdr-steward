@@ -6,6 +6,7 @@ export const STEWARD_MODS = {
   "pinpoint": { about: "Click the window to show Claude a spot", palette: null },
   "repo-open": { about: "Open or clone a repo as a space", palette: "Open a repo as a space", also: "sidebar +" },
   "snip": { about: "Select a screen region and copy it as an image", palette: null, also: "status bar Snip" },
+  "steward-chat": { about: "Start a read-only discussion between coding agents", palette: "Start a discussion" },
   "steward-settings": { about: "These settings", palette: "Steward settings", also: "status bar gear" },
   "worktree-sweep": { about: "Find forgotten worktrees and remove the safe ones", palette: "Clean up worktrees" },
 };
