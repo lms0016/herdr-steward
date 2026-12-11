@@ -157,9 +157,12 @@ export function run(cmd, { cwd, stdin = "", timeoutMs = 0, env = process.env, on
   });
 }
 
-// `git status` entries of a folder, outside doc/chat/ (the runner's own files). null: not a git repo.
+// `git status` entries under a folder, except its doc/chat/ (the runner's own files). null: not a git repo.
+// Porcelain paths are relative to the work-tree root, so the folder and the exclusion are given as
+// pathspecs (relative to cwd) instead of filtering the output: the folder may be a subfolder.
 export function gitStatus(folder) {
-  const r = spawnSync("git", ["status", "--porcelain", "-z", "--untracked-files=all"], {
+  const args = ["status", "--porcelain", "-z", "--untracked-files=all", "--", ".", ":(exclude)doc/chat"];
+  const r = spawnSync("git", args, {
     cwd: folder,
     encoding: "utf8",
     windowsHide: true,
@@ -173,7 +176,6 @@ export function gitStatus(folder) {
     const xy = t.slice(0, 2);
     const p = t.slice(3);
     if (/[RC]/.test(xy)) i++; // the original path follows a rename or copy
-    if (p.startsWith("doc/chat/")) continue;
     out.push(`${xy} ${p}`);
   }
   return out;

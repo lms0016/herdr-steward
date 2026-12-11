@@ -452,3 +452,69 @@ test("a .cmd launcher receives the exact argv, JSON flags included", { skip: pro
   assert.equal(count(kinds(statePath), "member"), 1);
   assert.equal(count(kinds(statePath), "summary"), 1);
 });
+
+test("main repo inside a larger work tree: runner files never trip the alarm", async (t) => {
+  const sb = sandbox(t);
+  const mono = path.join(sb.dir, "mono");
+  const app = path.join(mono, "app");
+  fs.mkdirSync(app, { recursive: true });
+  spawnSync("git", ["init", "-q"], { cwd: mono });
+  sb.script({ claude: [{ text: "slow answer", sleep: 1200 }] });
+  const r = cli(sb, ["new", "--repo", app, "--topic", TOPIC, "--rounds", "1", "--members", JSON.stringify([{ folder: app, source: "claude" }])]);
+  assert.equal(r.code, 0, r.stdout + r.stderr);
+  const statePath = r.json.state;
+  const run = startRun(sb, statePath);
+  await waitFor(() => readState(statePath).speaking === "app", "app speaking");
+  // The owner speaks while the member is busy: a new inbox file appears under app/doc/chat/.
+  cli(sb, ["say", statePath, "while you are busy"]);
+  await waitFor(() => ["waiting", "stuck"].includes(readState(statePath).status), "turn end");
+  const s = readState(statePath);
+  assert.equal(s.status, "waiting", s.stuckReason);
+  cli(sb, ["quit", statePath]);
+  await run.done;
+});
+
+test("a failed conclusion is stuck; resume goes back to concluding", async (t) => {
+  const sb = sandbox(t);
+  sb.script({ scribe: ["FAIL"] });
+  const statePath = newChat(sb, three(sb), ["--rounds", "1"]);
+  cli(sb, ["end", statePath]);
+  const run = startRun(sb, statePath);
+  await waitFor(statusIs(statePath, "stuck"), "stuck");
+  assert.equal(readState(statePath).stuckFrom, "concluding");
+  cli(sb, ["resume", statePath]);
+  assert.equal(await run.done, 0, run.err());
+  const s = readState(statePath);
+  assert.equal(s.status, "ended");
+  assert.equal(s.stuckFrom, null);
+  assert.equal(sb.calls().filter((c) => !c.scribe).length, 0);
+});
+
+test("more outside waiting is ignored with a note", async (t) => {
+  const sb = sandbox(t);
+  const statePath = newChat(sb, three(sb), ["--rounds", "1"]);
+  cli(sb, ["pause", statePath]);
+  const run = startRun(sb, statePath);
+  await waitFor(statusIs(statePath, "paused"), "paused");
+  cli(sb, ["more", statePath]);
+  await waitFor(() => kinds(statePath).includes("note"), "note");
+  const s = readState(statePath);
+  assert.equal(s.status, "paused");
+  assert.equal(s.turns.maxRounds, 1);
+  cli(sb, ["quit", statePath]);
+  await run.done;
+});
+
+test("lock takeover: only one of two takers wins a stale lock and no stale file is left", async (t) => {
+  const sb = sandbox(t);
+  const statePath = newChat(sb, three(sb));
+  const { pathsOf, acquire, owns } = await import("../mods/steward-chat/store.mjs");
+  const p = pathsOf(statePath);
+  const old = Date.now() - 31000;
+  fs.writeFileSync(p.lock, JSON.stringify({ id: "dead", pid: 999999, started: old }));
+  const a = acquire(p);
+  assert.ok(a);
+  assert.equal(acquire(p), null);
+  assert.ok(owns(p, a));
+  assert.deepEqual(fs.readdirSync(path.dirname(p.lock)).filter((n) => n.includes(".lock.")), []);
+});

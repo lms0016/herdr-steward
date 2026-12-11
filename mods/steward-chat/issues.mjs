@@ -8,7 +8,7 @@ import { spawnSync } from "node:child_process";
 import { entry } from "./record.js";
 import { parseRemote, ghCommand, issueArgs, issueNumber } from "./github.js";
 import { childEnv, run } from "./proc.mjs";
-import { BEAT_MS, readState, writeState, acquire, release } from "./store.mjs";
+import { BEAT_MS, readState, writeState, acquire, owns, release } from "./store.mjs";
 
 const GH_MS = 60 * 1000;
 const PLATFORM = process.platform === "win32" ? "windows" : process.platform === "darwin" ? "macos" : "linux";
@@ -49,17 +49,22 @@ async function openIssue(folder, title, body) {
 export async function openIssues(p, indices) {
   const id = acquire(p);
   if (!id) return { error: "running" };
-  const state = readState(p.state);
-  const save = () => writeState(p.state, state);
-  state.issues = state.issues || [];
-  state.runner = { id, beat: Date.now() };
-  save();
-  const beat = setInterval(() => {
-    state.runner.beat = Date.now();
-    save();
-  }, BEAT_MS);
   const result = { issues: [], pending: [], errors: [] };
+  let beat = null;
   try {
+    const state = readState(p.state);
+    const save = () => writeState(p.state, state);
+    state.issues = state.issues || [];
+    state.runner = { id, beat: Date.now() };
+    save();
+    beat = setInterval(() => {
+      try {
+        state.runner.beat = Date.now();
+        save();
+      } catch (e) {
+        process.stderr.write(`beat failed, retrying: ${e.message}\n`);
+      }
+    }, BEAT_MS);
     for (const index of indices) {
       const existing = state.issues.find((x) => x.index === index);
       if (existing) {
@@ -78,6 +83,11 @@ export async function openIssues(p, indices) {
         result.errors.push({ index, error: `unknown repo: ${todo.repo}` });
         continue;
       }
+      // Taken over (our beat went stale): stop before anything reaches GitHub.
+      if (!owns(p, id)) {
+        result.errors.push({ index, error: "lock lost" });
+        break;
+      }
       const mark = { index, pending: true };
       state.issues.push(mark);
       save();
@@ -95,7 +105,7 @@ export async function openIssues(p, indices) {
       result.issues.push({ index, number: r.number, url: r.url });
     }
   } finally {
-    clearInterval(beat);
+    if (beat) clearInterval(beat);
     release(p, id);
   }
   return result;

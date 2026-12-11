@@ -148,6 +148,7 @@ function cmdNew(argv) {
     turns,
     status: "running",
     stuckReason: null,
+    stuckFrom: null,
     speaking: null,
     premium: 0,
     todos: [],
@@ -232,9 +233,11 @@ class Runner {
     this.log(`status: ${s.status}${sig.msg ? ` (${sig.msg})` : ""}`);
   }
 
-  stuck(reason) {
+  // `from`: the status that resume returns to (a failed conclusion resumes concluding).
+  stuck(reason, from = "running") {
     this.state.status = "stuck";
     this.state.stuckReason = reason;
+    this.state.stuckFrom = from;
   }
 
   // Apply inbox messages in name order. Returns true on `quit`.
@@ -250,8 +253,9 @@ class Runner {
         if (s.status === "running") s.status = "paused";
       } else if (cmd === "resume") {
         if (s.status === "paused" || s.status === "stuck") {
-          s.status = "running";
+          s.status = s.status === "stuck" && s.stuckFrom === "concluding" ? "concluding" : "running";
           s.stuckReason = null;
+          s.stuckFrom = null;
           for (const m of s.members) m.failures = 0;
         }
       } else if (cmd === "end") {
@@ -260,9 +264,12 @@ class Runner {
         this.append("decision", "owner", msg.text);
         s.status = "concluding";
       } else if (cmd === "more") {
-        s.turns = moreRound(s.turns);
-        s.status = "running";
-        s.stuckReason = null;
+        if (s.status === "waiting") {
+          s.turns = moreRound(s.turns);
+          s.status = "running";
+        } else {
+          this.note("runner", `"One more round" ignored: the discussion is ${s.status}, not waiting for a ruling`);
+        }
       } else if (cmd === "quit") {
         quit = true;
       }
@@ -397,7 +404,9 @@ class Runner {
       }));
       s.status = "ended";
     } else if (!r.alarmed) {
-      this.stuck(`Conclusion by ${r.m.name} failed: ${oneLine(r.error)}`);
+      this.stuck(`Conclusion by ${r.m.name} failed: ${oneLine(r.error)}`, "concluding");
+    } else {
+      s.stuckFrom = "concluding";
     }
     this.save();
     this.signal();
@@ -423,27 +432,38 @@ class Runner {
     process.exit(1);
   }
 
+  // A failed write must not crash the runner and orphan the member CLI: log it, retry next beat.
+  beat() {
+    try {
+      if (!owns(this.p, this.id)) return this.lost();
+      this.state.runner.beat = Date.now();
+      this.save();
+    } catch (e) {
+      process.stderr.write(`beat failed, retrying: ${e.message}\n`);
+    }
+  }
+
   async loop() {
     const s = this.state;
-    s.runner = { id: this.id, beat: Date.now() };
-    s.speaking = null;
-    this.save();
-    const beat = setInterval(() => {
-      if (!owns(this.p, this.id)) this.lost();
-      s.runner.beat = Date.now();
-      this.save();
-    }, BEAT_MS);
-    const stop = () => {
-      killTree(this.child);
+    let beat = null;
+    try {
+      s.runner = { id: this.id, beat: Date.now() };
       s.speaking = null;
       this.save();
-      release(this.p, this.id);
-      process.exit(130);
-    };
-    for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(sig, stop);
-    this.checkBinaries();
-    this.signal(true);
-    try {
+      beat = setInterval(() => this.beat(), BEAT_MS);
+      const stop = () => {
+        killTree(this.child);
+        s.speaking = null;
+        try {
+          this.save();
+        } finally {
+          release(this.p, this.id);
+          process.exit(130);
+        }
+      };
+      for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(sig, stop);
+      this.checkBinaries();
+      this.signal(true);
       for (;;) {
         if (!owns(this.p, this.id)) this.lost();
         if (this.applyInbox()) break;
@@ -453,10 +473,13 @@ class Runner {
         else await sleep(TICK_MS);
       }
     } finally {
-      clearInterval(beat);
+      if (beat) clearInterval(beat);
       s.speaking = null;
-      this.save();
-      release(this.p, this.id);
+      try {
+        this.save();
+      } finally {
+        release(this.p, this.id);
+      }
     }
     out({ status: s.status });
   }
@@ -467,8 +490,19 @@ async function cmdRun(argv) {
   if (state.status === "ended") return out({ status: "ended" });
   const id = acquire(p);
   if (!id) fail("running");
-  // Re-read under the lock: the previous holder may have written since.
-  await new Runner(p, readState(p.state), id).loop();
+  // Re-read under the lock: the previous holder may have written since (or ended it).
+  let fresh;
+  try {
+    fresh = readState(p.state);
+  } catch (e) {
+    release(p, id);
+    throw e;
+  }
+  if (fresh.status === "ended") {
+    release(p, id);
+    return out({ status: "ended" });
+  }
+  await new Runner(p, fresh, id).loop();
 }
 
 // ---------------------------------------------------------------- issues

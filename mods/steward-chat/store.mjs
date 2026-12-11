@@ -77,24 +77,45 @@ function lockAlive(p, lock, now) {
 // Take the lock. Returns our id, or null when another holder is alive.
 export function acquire(p) {
   const id = randomId();
-  for (let attempt = 0; attempt < 2; attempt++) {
+  for (let attempt = 0; attempt < 3; attempt++) {
     try {
       const fd = fs.openSync(p.lock, "wx");
       fs.writeSync(fd, JSON.stringify({ id, pid: process.pid, started: Date.now() }));
       fs.closeSync(fd);
-      return id;
+      // Read it back: a racing taker may have moved our fresh lock aside meanwhile.
+      return owns(p, id) ? id : null;
     } catch (e) {
       if (e.code !== "EEXIST") throw e;
     }
     const lock = readLock(p.lock);
     if (!lock) continue; // released meanwhile
     if (lockAlive(p, lock, Date.now())) return null;
-    // Stale: remove it only if it is still the one we judged.
-    const again = readLock(p.lock);
-    if (again && again.id !== lock.id) return null;
-    fs.rmSync(p.lock, { force: true });
+    if (!takeOver(p, lock)) return null;
   }
   return null;
+}
+
+// Move the stale lock aside under a unique name (only one racer's rename can win), then check
+// it is the lock we judged stale. If another taker's fresh lock was moved instead, put it back.
+function takeOver(p, stale) {
+  const aside = `${p.lock}.${randomId(4)}.stale`;
+  try {
+    fs.renameSync(p.lock, aside);
+  } catch {
+    return true; // gone already: just try to create it again
+  }
+  const moved = readLock(aside);
+  if (moved && moved.id !== stale.id) {
+    try {
+      fs.writeFileSync(p.lock, JSON.stringify(moved), { flag: "wx" });
+    } catch {
+      // a third taker got in: the moved holder sees owns() fail and stops
+    }
+    fs.rmSync(aside, { force: true });
+    return false;
+  }
+  fs.rmSync(aside, { force: true });
+  return true;
 }
 
 export function owns(p, id) {
