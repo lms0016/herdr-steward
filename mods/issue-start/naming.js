@@ -46,7 +46,8 @@ export function issueOfBranch(branch) {
 
 // IMSDSTC is a company org, but only the personal account can read it.
 const ACCOUNTS = { "Intelligent-Memory-Limited": "IM-AlanLin", IMSDSTC: "lms0016", lms0016: "lms0016" };
-const HOSTS = new Set(["github.com", "github-im"]);
+// github.com, or an SSH alias for it: github-im, github-fleet-pull, ...
+const isGitHubHost = (host) => host === "github.com" || /^github-[\w.-]+$/.test(host);
 
 // origin URL -> which gh account reads it and the owner/repo to pass as --repo.
 export function parseRemote(remoteUrl) {
@@ -54,7 +55,7 @@ export function parseRemote(remoteUrl) {
   const m = /^(?:https?:\/\/(?:[^@/]+@)?|ssh:\/\/(?:[^@/]+@)?|[^@/]+@)([^/:]+)[:/]([^/]+)\/([^/]+?)(?:\.git)?\/?$/.exec(url);
   if (!m) return null;
   const [, host, owner, repo] = m;
-  if (!HOSTS.has(host)) return null;
+  if (!isGitHubHost(host)) return null;
   const account = ACCOUNTS[owner];
   if (!account) return null;
   if (host === "github-im" && account !== "IM-AlanLin") return null;

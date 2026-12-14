@@ -37,7 +37,7 @@ const wt = (...pairs) => pairs.map(([p, b]) => `worktree ${p}\nHEAD 1\nbranch re
 test("findRepo uses the main checkout when the space is a linked worktree", async () => {
   const io = fakeIo({ rules: [["--git-common-dir", ok("D:/r/.git\n")], ["remote get-url origin", ok("git@github.com:lms0016/r.git\n")]] });
   const r = await findRepo(io, { folder: "C:/w/r/x", machine: null }, null);
-  assert.deepEqual(r, { ok: true, main: "D:/r", name: "r", account: "lms0016", slug: "lms0016/r" });
+  assert.deepEqual(r, { ok: true, main: "D:/r", name: "r", account: "lms0016", slug: "lms0016/r", machine: null });
   assert.equal(io.calls[0].opts.cwd, "C:/w/r/x");
 });
 
@@ -47,11 +47,59 @@ test("findRepo prefers the terminal cwd over the space folder", async () => {
   assert.equal(io.calls[0].opts.cwd, "D:\\r\\src");
 });
 
-test("findRepo rejects remote machines", async () => {
-  const io = fakeIo();
-  const r = await findRepo(io, { folder: "/x", machine: "mac" }, null);
-  assert.equal(r.ok, false);
-  assert.equal(io.calls.length, 0);
+test("findRepo runs git on the space's machine and remembers it", async () => {
+  const io = fakeIo({ rules: [["--git-common-dir", ok("/home/a/r/.git\n")], ["remote get-url origin", ok("git@github-fleet-pull:lms0016/r.git\n")]] });
+  const r = await findRepo(io, { folder: "/home/a/r", machine: "home" }, null);
+  assert.deepEqual(r, { ok: true, main: "/home/a/r", name: "r", account: "lms0016", slug: "lms0016/r", machine: "home" });
+  assert.ok(io.calls.every((c) => c.opts.on === "home"));
+});
+
+test("findRepo runs git here for a space on this computer", async () => {
+  const io = fakeIo({ rules: [["--git-common-dir", ok("D:/r/.git\n")], ["remote get-url origin", ok("git@github.com:lms0016/r.git\n")]] });
+  await findRepo(io, { folder: "D:/r", machine: null }, null);
+  assert.ok(io.calls.every((c) => !("on" in c.opts)));
+});
+
+test("listIssues for a remote repo runs gh here, with no folder", async () => {
+  const io = fakeIo({ rules: [["pwsh", ok("[]")]] });
+  const r = await listIssues(io, { ...repo, main: "/home/a/r", machine: "home" });
+  assert.equal(r.ok, true);
+  assert.equal(io.calls[0].opts.on, undefined);
+  assert.equal(io.calls[0].opts.cwd, undefined);
+});
+
+const remote = { main: "/home/a/r", name: "r", account: "lms0016", slug: "lms0016/r", machine: "home" };
+
+test("startIssue on a remote machine makes the worktree there, under its home", async () => {
+  const io = fakeIo({ rules: [["sh -c", ok("/home/a")], ["rev-parse --verify", ok("abc")]] });
+  assert.deepEqual(await startIssue(io, remote, issue), { ok: true });
+  const add = io.calls.find((c) => c.line.includes("worktree add"));
+  assert.match(add.line, / \/home\/a\/\.herdr\/worktrees\/r\/docs-5-add-thing origin\/develop$/);
+  assert.ok(io.calls.every((c) => c.opts.on === "home"));
+  assert.deepEqual(io.runs, [{ name: "space.new", args: { folder: "/home/a/.herdr/worktrees/r/docs-5-add-thing", argv: ["claude"], task: firstMessage(5), machine: "home" } }]);
+});
+
+test("startIssue asks a remote Windows machine for its home with powershell.exe", async () => {
+  const io = fakeIo({ rules: [["sh -c", new Error("sh not found")], ["powershell.exe", ok("C:\\Users\\b")], ["rev-parse --verify", ok("abc")]] });
+  await startIssue(io, { ...remote, main: "C:/Users/b/r", machine: "local-herdr" }, issue);
+  assert.equal(io.runs[0].args.folder, "C:/Users/b/.herdr/worktrees/r/docs-5-add-thing");
+  assert.equal(io.runs[0].args.machine, "local-herdr");
+});
+
+test("startIssue stops when the remote home cannot be found", async () => {
+  const io = fakeIo({ rules: [["sh -c", fail()], ["powershell.exe", fail()]] });
+  const r = await startIssue(io, remote, issue);
+  assert.deepEqual(r, { ok: false, error: "Could not find the home folder on home." });
+  assert.deepEqual(io.runs, []);
+});
+
+test("startIssue selects the space on the repo's machine, not a same-named folder here", async () => {
+  const io = fakeIo({
+    rules: [["worktree list", ok(wt(["/home/a/r", "develop"], ["/w/r/issue-5", "issue-5"]))]],
+    spaces: [{ id: "here", folder: "/w/r/issue-5", machine: null }, { id: "there", folder: "/w/r/issue-5", machine: "home" }],
+  });
+  await startIssue(io, remote, issue);
+  assert.deepEqual(io.runs, [{ name: "space.select", args: { id: "there" } }]);
 });
 
 test("findRepo rejects unknown remotes", async () => {
@@ -84,7 +132,7 @@ test("findRepo uses the submodule itself, not the superproject", async () => {
     ["remote get-url origin", ok("git@github.com:lms0016/child.git")],
   ] });
   const r = await findRepo(io, { folder: "D:/s/child", machine: null }, null);
-  assert.deepEqual(r, { ok: true, main: "D:/s/child", name: "child", account: "lms0016", slug: "lms0016/child" });
+  assert.deepEqual(r, { ok: true, main: "D:/s/child", name: "child", account: "lms0016", slug: "lms0016/child", machine: null });
   assert.equal(io.calls.find((c) => c.line.includes("remote get-url")).opts.cwd, "D:/s/child");
 });
 
