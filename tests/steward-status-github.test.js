@@ -9,6 +9,7 @@ const REMOTES = [
   "git@github.com:lms0016/herdr-steward.git",
   "https://github.com/lms0016/herdr-steward",
   "git@github-im:Intelligent-Memory-Limited/StorageTestAgent.git",
+  "git@github-fleet-pull:lms0016/agent-fleet.git",
   "git@github.com:Intelligent-Memory-Limited/StorageTestAgent.git",
   "git@github-im:lms0016/x.git",
   "git@github.com:IMSDSTC/MatterhornL2L3.git",

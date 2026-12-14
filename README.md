@@ -136,12 +136,15 @@ Windows 用 `"ctrl-shift-s": "mod.open:snip"`。
      第一句話請它分析這個 issue、先不要改。
 3. 同一個 issue 再選一次：已有 worktree 就切過去（沒有 Space 就開一個跑 `claude`，不再送第一句話）。
    分支名符合 `*/N-*`、`*/issue-N`、`issue-N` 都算同一個 issue。
+4. 別台機器（含 Admin 的 `local-herdr`）的 Space 也能用：`git` 在那台跑，worktree 建在那台的
+   `worktrees.directory`（`~` 是那台的 home），新 Space 也開在那台；`gh` 一律在這台跑，用這台登入的帳號。
 
 ### 需要
 
 - `gh` 登入 `lms0016` 與 `IM-AlanLin` 兩個帳號。mod 依 `origin` 的 owner 自己選帳號，不會 `gh auth switch`。
   對不到帳號的 repo（內網 GitLab 等）會顯示錯誤。
 - `git` 在 PATH 上；Windows 另外要 `pwsh`，macOS 用系統的 `/bin/sh`。
+  別台機器只需要 `git`，不需要 `gh`。
 
 ### 快捷鍵
 
@@ -153,7 +156,6 @@ Windows 用 `"ctrl-shift-s": "mod.open:snip"`。
 
 ### 已知限制
 
-- 只支援這台電腦上的 Space。
 - macOS 只驗過列出 issue；選 issue 建 worktree 的那段只在 Windows 驗過。
 
 ## repo-open

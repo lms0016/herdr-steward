@@ -1,19 +1,26 @@
 // The issue-start flow: find the repo, list issues, start one. Every side effect
 // goes through `io`, so Node tests can drive it with fakes. No "herdr" imports.
 //
-// io = { exec(cmd, args, {cwd, timeout?}), run(name, args), readTextFile(path),
+// io = { exec(cmd, args, {cwd?, timeout?, on?}), run(name, args), readTextFile(path),
 //        home: string, appHome: string, platform: "windows" | "macos" | "linux",
 //        spaces: {id, folder, machine}[] }
+//
+// git runs on the space's machine (exec with `on`); gh runs here with this computer's accounts.
 
 import { branchName, folderName, issueOfBranch, parseRemote, ghCommand, firstMessage, parseWorktrees } from "./naming.js";
 
 const slash = (p) => String(p ?? "").replace(/\\/g, "/").replace(/\/+$/, "");
 const fail = (error) => ({ ok: false, error });
 
-// exec rejects when a program cannot start; a non-zero exit is a failure too.
-async function sh(io, cmd, args, cwd, timeout) {
+// exec rejects when a program cannot start or the machine cannot be reached; a non-zero
+// exit is a failure too. `on` is a machine name from spaces(); null runs here.
+async function sh(io, cmd, args, cwd, timeout, on) {
+  const opts = {};
+  if (cwd !== undefined) opts.cwd = cwd;
+  if (timeout !== undefined) opts.timeout = timeout;
+  if (on) opts.on = on;
   try {
-    const r = await io.exec(cmd, args, timeout === undefined ? { cwd } : { cwd, timeout });
+    const r = await io.exec(cmd, args, opts);
     if (r.code === 0) return { ok: true, out: r.stdout, stderr: r.stderr };
     return fail((r.stderr || r.stdout || `${cmd} exited with ${r.code}`).trim());
   } catch (e) {
@@ -21,15 +28,17 @@ async function sh(io, cmd, args, cwd, timeout) {
   }
 }
 
-const git = (io, cwd, args, timeout) => sh(io, "git", args, cwd, timeout);
+// git runs on the repo's machine; gh always runs here, with this computer's accounts.
+const git = (io, cwd, args, timeout, on) => sh(io, "git", args, cwd, timeout, on);
 
 export async function findRepo(io, space, cwd) {
-  if (space?.machine) return fail("issue-start only works on spaces on this computer.");
+  const on = space?.machine || null;
   const dir = cwd || space?.folder;
   if (!dir) return fail("This space has no folder.");
-  const common = await git(io, dir, ["rev-parse", "--path-format=absolute", "--git-common-dir"]);
+  const run = (d, args) => git(io, d, args, undefined, on);
+  const common = await run(dir, ["rev-parse", "--path-format=absolute", "--git-common-dir"]);
   if (!common.ok) return fail(common.error);
-  const top = await git(io, dir, ["rev-parse", "--show-toplevel"]);
+  const top = await run(dir, ["rev-parse", "--show-toplevel"]);
   if (!top.ok) return fail(top.error);
   // Same rule as the shipped worktree mod: <main checkout>/.git names the main checkout, also
   // from a linked worktree. Anything else (a submodule's .git/modules/<x>, a hidden .bare)
@@ -39,16 +48,17 @@ export async function findRepo(io, space, cwd) {
   const main = isGit ? dirOf.slice(0, -5) : slash(top.out.trim());
   const parts = (isGit ? main : dirOf).split("/");
   const name = parts.at(-1) === ".bare" ? parts.at(-2) : parts.at(-1);
-  const origin = await git(io, main, ["remote", "get-url", "origin"]);
+  const origin = await run(main, ["remote", "get-url", "origin"]);
   const remote = origin.ok ? parseRemote(origin.out) : null;
   if (!remote) return fail("這個 repo 不是 GitHub，或帳號對應不到");
-  return { ok: true, main, name, account: remote.account, slug: remote.slug };
+  return { ok: true, main, name, account: remote.account, slug: remote.slug, machine: on };
 }
 
 export async function listIssues(io, repo) {
   const args = ["issue", "list", "--repo", repo.slug, "--state", "open", "--limit", "100", "--json", "number,title,labels"];
   const gh = ghCommand(io.platform, repo.account, args);
-  const r = await sh(io, gh.cmd, gh.args, repo.main, 60_000);
+  // --repo names the repo, so gh needs no folder; a remote repo's folder is not here anyway.
+  const r = await sh(io, gh.cmd, gh.args, repo.machine ? undefined : repo.main, 60_000);
   if (!r.ok) return r;
   if (!r.out.trim()) return fail(r.stderr?.trim() || "gh printed nothing.");
   try {
@@ -58,8 +68,19 @@ export async function listIssues(io, repo) {
   }
 }
 
-// Same directory setting and rules as the shipped worktree mod.
-async function worktreeRoot(io) {
+// The home folder of the repo's machine. Remotely, ask it the way the shipped worktree mod
+// does: sh on macOS and Linux, powershell.exe on Windows.
+async function homeOf(io, on) {
+  if (!on) return { ok: true, home: io.home };
+  const unix = await sh(io, "sh", ["-c", 'printf %s "$HOME"'], undefined, undefined, on);
+  if (unix.ok && unix.out.trim()) return { ok: true, home: unix.out.trim() };
+  const win = await sh(io, "powershell.exe", ["-NoProfile", "-Command", "[Console]::Write($HOME)"], undefined, undefined, on);
+  if (win.ok && win.out.trim()) return { ok: true, home: win.out.trim() };
+  return fail(`Could not find the home folder on ${on}.`);
+}
+
+// Same directory setting and rules as the shipped worktree mod; ~ is the repo machine's home.
+async function worktreeRoot(io, on) {
   const raw = await io.readTextFile(`${slash(io.appHome)}/settings.json`);
   let directory;
   try {
@@ -69,7 +90,11 @@ async function worktreeRoot(io) {
   }
   if (typeof directory !== "string" || !directory.trim()) return fail("worktrees.directory must be a non-empty path.");
   let path = directory.replace(/\\/g, "/");
-  if (path === "~" || path.startsWith("~/")) path = slash(io.home) + path.slice(1);
+  if (path === "~" || path.startsWith("~/")) {
+    const h = await homeOf(io, on);
+    if (!h.ok) return h;
+    path = slash(h.home) + path.slice(1);
+  }
   if (!path.startsWith("/") && !/^[A-Za-z]:\//.test(path)) return fail("worktrees.directory must be an absolute path or start with ~/.");
   return { ok: true, root: path.replace(/\/+$/, "") };
 }
@@ -79,24 +104,28 @@ const forIssue = (n) => (branch) => issueOfBranch(branch) === n;
 
 export async function startIssue(io, repo, issue) {
   const n = issue.number;
+  const on = repo.machine || null;
+  const g = (args, timeout) => git(io, repo.main, args, timeout, on);
+  // A space on the repo's machine; space.new without `machine` opens one here.
+  const where = on ? { machine: on } : {};
 
-  const listed = await git(io, repo.main, ["worktree", "list", "--porcelain"]);
+  const listed = await g(["worktree", "list", "--porcelain"]);
   if (!listed.ok) return listed;
   const all = parseWorktrees(listed.out);
   const trees = all.filter((t) => t.branch && forIssue(n)(t.branch));
   if (trees.length > 1) return fail(`Issue #${n} has more than one worktree:\n${trees.map((t) => t.path).join("\n")}`);
   if (trees.length === 1) {
     const path = trees[0].path;
-    const space = (io.spaces ?? []).find((s) => !s.machine && same(s.folder, path));
+    const space = (io.spaces ?? []).find((s) => (s.machine || null) === on && same(s.folder, path));
     if (space) io.run("space.select", { id: space.id });
-    else io.run("space.new", { folder: path, argv: ["claude"] });
+    else io.run("space.new", { folder: path, argv: ["claude"], ...where });
     return { ok: true };
   }
 
-  const root = await worktreeRoot(io);
+  const root = await worktreeRoot(io, on);
   if (!root.ok) return root;
 
-  const refs = await git(io, repo.main, ["for-each-ref", "--format=%(refname:short)", "refs/heads"]);
+  const refs = await g(["for-each-ref", "--format=%(refname:short)", "refs/heads"]);
   if (!refs.ok) return refs;
   const local = refs.out.split(/\r?\n/).map((s) => s.trim()).filter(forIssue(n));
   if (local.length > 1) return fail(`Issue #${n} has more than one branch:\n${local.join("\n")}`);
@@ -108,22 +137,22 @@ export async function startIssue(io, repo, issue) {
   // git would only say "already exists", so name the branch that holds it.
   const holder = all.find((t) => same(t.path, path));
   if (holder) {
-    const on = holder.branch ? `It is on '${holder.branch}'.` : "It is on a detached HEAD.";
-    return fail(`Issue #${n}'s folder is already a worktree on another branch:\n${holder.path}\n${on} Switch it back to '${branch}' or remove it, then try again.`);
+    const held = holder.branch ? `It is on '${holder.branch}'.` : "It is on a detached HEAD.";
+    return fail(`Issue #${n}'s folder is already a worktree on another branch:\n${holder.path}\n${held} Switch it back to '${branch}' or remove it, then try again.`);
   }
 
   if (local.length === 1) {
-    const add = await git(io, repo.main, ["worktree", "add", path, branch], 600_000);
+    const add = await g(["worktree", "add", path, branch], 600_000);
     if (!add.ok) return add;
   } else {
-    const fetched = await git(io, repo.main, ["fetch", "origin"], 120_000);
+    const fetched = await g(["fetch", "origin"], 120_000);
     if (!fetched.ok) return fetched;
-    const hasDevelop = await git(io, repo.main, ["rev-parse", "--verify", "--quiet", "origin/develop"]);
+    const hasDevelop = await g(["rev-parse", "--verify", "--quiet", "origin/develop"]);
     const base = hasDevelop.ok ? "origin/develop" : "origin/HEAD";
-    const add = await git(io, repo.main, ["worktree", "add", "-b", branch, path, base], 600_000);
+    const add = await g(["worktree", "add", "-b", branch, path, base], 600_000);
     if (!add.ok) return add;
   }
 
-  io.run("space.new", { folder: path, argv: ["claude"], task: firstMessage(n) });
+  io.run("space.new", { folder: path, argv: ["claude"], task: firstMessage(n), ...where });
   return { ok: true };
 }
