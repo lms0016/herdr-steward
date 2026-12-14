@@ -202,7 +202,7 @@ export default class StewardStatus extends View {
       .when(n.done > 0, (el) => el.child(dot(t.done, n.done, "done")))
       .when(n.idle > 0, (el) => el.child(dot(t.idle, n.idle, "idle")))
       // Same as the snip shortcut; shown only where snip can paste.
-      .when(canSnip(focused(), spaces()), (el) => el.child(
+      .when(canSnip(focused()), (el) => el.child(
         h_flex().id("snip").flex_none().items_center().gap(5).px(3).rounded(3).cursor_pointer()
           .hover((s) => s.bg(t.hover).text_color(t.foreground))
           .tooltip("Box part of the screen and paste its path into the terminal")

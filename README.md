@@ -29,7 +29,7 @@ bash scripts/deploy.sh
 | `admin/start-admin.ps1` | 僅 Windows。桌面捷徑「Herdr Admin」的啟動腳本：提權視窗，使用獨立的 core 與設定資料夾 |
 | `scripts/deploy.ps1`、`scripts/deploy.sh` | 部署腳本；`mods/`、`layouts/` 不存在時跳過 |
 | `layouts/steward-main.json` | 自己的主 layout：內建 `main` 的複製版，最下面加了狀態列 |
-| `mods/steward-status/` | 狀態列：Admin 標記、焦點終端機的 git 分支（worktree 會標 `[worktree]`；已推到 GitHub 的分支點一下開啟網頁）與變更數、repo 的 open issue 數（點一下開 `issue-start`，同 `ctrl-shift-i`）、本機 CPU／RAM／GPU／VRAM（GPU／VRAM 只有裝 NVIDIA 驅動的 Windows 有）、各狀態的 agent 數、Snip 按鈕（同 snip 快捷鍵，焦點在本機 terminal 時才出現）。視窗太窄時 VRAM、GPU、RAM、CPU 依序整項讓位，接著分支名截斷；最右邊的齒輪開 `steward-settings` |
+| `mods/steward-status/` | 狀態列：Admin 標記、焦點終端機的 git 分支（worktree 會標 `[worktree]`；已推到 GitHub 的分支點一下開啟網頁）與變更數、repo 的 open issue 數（點一下開 `issue-start`，同 `ctrl-shift-i`）、本機 CPU／RAM／GPU／VRAM（GPU／VRAM 只有裝 NVIDIA 驅動的 Windows 有）、各狀態的 agent 數、Snip 按鈕（同 snip 快捷鍵，焦點在 terminal 時才出現，別台機器的也算）。視窗太窄時 VRAM、GPU、RAM、CPU 依序整項讓位，接著分支名截斷；最右邊的齒輪開 `steward-settings` |
 | `mods/steward-settings/` | 自己的設定頁（狀態列齒輪或 `ctrl-shift-p` 搜「Steward settings」）。Keys 頁列出 `keys.json`，標示預設／自己加的／改過的，可改鍵、新增、還原、刪除，打開時自動補回缺少的預設鍵；頂端「Not bound」列出還沒綁鍵的自家 overlay mod 與它們的其他入口，按「Add key」直接錄鍵（新增 overlay mod 要登錄到 `descriptions.js`，測試會檢查）；內建設定從頁面左下「Herdr settings →」進去 |
 | `scripts/dump-default-keys.ps1`、`scripts/dump-default-keys.sh` | Herdr 升級後在各平台各跑一次並提交：更新 `mods/steward-settings/default-keys.<windows\|macos>.json`（各平台的預設快捷鍵快照，兩邊的鍵不同）。版本或平台對不上、或沒有當前平台的快照時，Keys 頁會提示且不自動補鍵 |
 | `mods/pinpoint/` | 在 Herdr 視窗上點一下，把位置與截圖交給 agent（見下方） |
@@ -94,6 +94,10 @@ bash scripts/deploy.sh
 3. 圖片路徑會貼進剛剛那個 terminal 的輸入框，**不會送出**；接著打問題再按 Enter。
    Claude Code 會把路徑認成圖片。剪貼簿原本的文字會放回去。
 
+terminal 在別台機器（`hc machine ls` 裡的，包含 SSH 連回這台的）時，截圖仍在這台框、
+存到這台的 `data/snip/`，再用 `hc put` 送到那台，貼上的是那台上的路徑。
+送過去的檔案放在那台 herdr-core 的資料夾，terminal 移除時一起清掉。
+
 ### 快捷鍵
 
 和 pinpoint 一樣，自己加到 home 的 `keys.json` 的 `global` 區段：
@@ -108,7 +112,8 @@ Windows 用 `"ctrl-shift-s": "mod.open:snip"`。
 
 - macOS 要允許 Herdr 螢幕錄製（系統設定 → 隱私權與安全性 → 螢幕錄製）。
   沒有權限時可能**按了沒反應、也沒提示**：取消和沒權限分不出來，所以兩者都安靜結束。
-- 只支援這台機器上的 terminal，別台機器的會提示並停下。
+- 送到別台機器失敗（連不上、terminal 已結束）時跳錯誤通知，不貼任何東西。
+- 送到別台機器要一兩秒，這段時間切到別的 space，路徑會貼不進去（檔案已經送到）。
 - 截圖存在 home 的 `data/snip/`，會一直累積，要自己清。
 - Windows 上剪取工具會把截圖放進剪貼簿，snip 存完檔會把原本的**文字**放回去；
   原本是圖片或檔案的話放不回去。

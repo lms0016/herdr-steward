@@ -3,18 +3,18 @@
 //
 // `mod.open` shows it as a 1x1 frameless overlay (see mod.json); the system's
 // own picker does the boxing: macOS `screencapture -i -s`, Windows the Snipping
-// Tool through a pwsh script (see captureCommand in rules.js).
+// Tool through a pwsh script (see captureCommand in rules.js). A terminal on
+// another machine gets the picture through `hc put` and the path it landed at.
 
 import { View, div } from "gpui-kit";
-import { props, closeOverlay, checking, exec, notify, focused, spaces, window, appHome, run } from "herdr";
+import { props, closeOverlay, checking, exec, hc, notify, focused, spaces, window, appHome, run } from "herdr";
 import { mkdir, exists } from "fs/promises";
-import { shotName, quotePath, targetOf, captureCommand, outcome, giveBack } from "./rules.js";
+import { shotName, quotePath, targetOf, putAddress, landedPath, pathPlatform, captureCommand, outcome, giveBack } from "./rules.js";
 import { runSafe } from "./run.js";
 
 const PERMISSION = "Allow Herdr in System Settings → Privacy & Security → Screen Recording.";
 const NO_TARGET = {
   "no-terminal": "Click a terminal first.",
-  remote: "snip only works with terminals on this machine.",
 };
 
 export default class Snip extends View {
@@ -73,7 +73,20 @@ export default class Snip extends View {
       notify({ title: "snip failed", body, level: "error" });
       return;
     }
-    await this.paste(cx, target.terminal, quotePath(file, platform) + " ");
+    const there = target.machine ? await this.send(target, file) : file;
+    if (!there) return;
+    await this.paste(cx, target.terminal, quotePath(there, target.machine ? pathPlatform(there) : platform) + " ");
+  }
+
+  // Sends the shot to the terminal's machine; the path it landed at, or null after a notice.
+  async send(target, file) {
+    const r = await runSafe((_c, args) => hc(args), "hc", ["put", putAddress(target), file, "--json"]);
+    const path = r.code === 0 ? landedPath(r.stdout) : null;
+    if (!path) {
+      const why = (r.stderr || r.stdout).trim().split(/\r?\n/)[0] || `exit ${r.code}`;
+      notify({ title: "snip failed", body: `Could not send the picture to ${target.machine}: ${why}`, level: "error" });
+    }
+    return path;
   }
 
   // terminal.paste reads the clipboard: borrow it, then give back the text it held.

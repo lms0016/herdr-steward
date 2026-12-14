@@ -15,12 +15,31 @@ export function quotePath(path, platform) {
   return `'${path.replace(/'/g, `'\\''`)}'`;
 }
 
-/** The terminal to paste into: it must exist and live on this machine. */
+/** The terminal to paste into, and the machine it lives on (null: this one). */
 export function targetOf(focused, spaces) {
   if (!focused?.terminal) return { error: "no-terminal" };
   const machine = spaces.find((s) => s.id === focused.space)?.machine ?? null;
-  if (machine) return { error: "remote" };
-  return { terminal: focused.terminal };
+  return { terminal: focused.terminal, machine };
+}
+
+/** The address `hc put` takes for a terminal on another machine: `machine/t7`. */
+export function putAddress({ terminal, machine }) {
+  return terminal.includes("/") ? terminal : `${machine}/${terminal}`;
+}
+
+/** Where `hc put --json` says the file landed, or null if it did not. */
+export function landedPath(stdout) {
+  try {
+    const path = JSON.parse(stdout)?.path;
+    return typeof path === "string" && path ? path : null;
+  } catch {
+    return null;
+  }
+}
+
+/** How to quote a path on the machine it names: a drive or UNC path is Windows. */
+export function pathPlatform(path) {
+  return /^([A-Za-z]:[\\/]|\\\\)/.test(path) ? "windows" : "unix";
 }
 
 // A pwsh single-quoted string; pwsh also closes strings on the typographic quotes.

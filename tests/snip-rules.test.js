@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { shotName, quotePath, targetOf, captureCommand, outcome, giveBack } from "../mods/snip/rules.js";
+import { shotName, quotePath, targetOf, putAddress, landedPath, pathPlatform, captureCommand, outcome, giveBack } from "../mods/snip/rules.js";
 
 test("shotName pads every field", () => {
   assert.equal(shotName(new Date(2026, 0, 2, 3, 4, 5)), "2026-01-02-030405.png");
@@ -26,12 +26,37 @@ test("targetOf needs a terminal", () => {
   assert.deepEqual(targetOf(null, []), { error: "no-terminal" });
 });
 
-test("targetOf refuses a terminal on another machine", () => {
-  assert.deepEqual(targetOf({ terminal: "t3", space: "s1" }, [{ id: "s1", machine: "back" }]), { error: "remote" });
+test("targetOf keeps a terminal on another machine, with its machine", () => {
+  assert.deepEqual(targetOf({ terminal: "back/t3", space: "back/s1" }, [{ id: "back/s1", machine: "back" }]),
+    { terminal: "back/t3", machine: "back" });
 });
 
 test("targetOf keeps a local terminal", () => {
-  assert.deepEqual(targetOf({ terminal: "t3", space: "s1" }, [{ id: "s1", machine: null }]), { terminal: "t3" });
+  assert.deepEqual(targetOf({ terminal: "t3", space: "s1" }, [{ id: "s1", machine: null }]), { terminal: "t3", machine: null });
+});
+
+test("putAddress keeps a machine-qualified address and qualifies a bare one", () => {
+  assert.equal(putAddress({ terminal: "back/t3", machine: "back" }), "back/t3");
+  assert.equal(putAddress({ terminal: "t3", machine: "back" }), "back/t3");
+});
+
+test("landedPath reads where hc put left the file", () => {
+  assert.equal(landedPath('{"bytes":35149,"path":"/home/alan/.local/state/herdr-core/default/files/t15/a.png"}'),
+    "/home/alan/.local/state/herdr-core/default/files/t15/a.png");
+  assert.equal(landedPath('{"bytes":1,"path":"C:\\\\Users\\\\Alan\\\\files\\\\t2\\\\a.png"}'), "C:\\Users\\Alan\\files\\t2\\a.png");
+});
+
+test("landedPath has nothing for an error or junk", () => {
+  assert.equal(landedPath('{"error":{"kind":"finished","message":"t14 has finished"}}'), null);
+  assert.equal(landedPath("not json"), null);
+  assert.equal(landedPath(""), null);
+});
+
+test("pathPlatform tells windows paths from unix ones", () => {
+  assert.equal(pathPlatform("C:\\Users\\a.png"), "windows");
+  assert.equal(pathPlatform("c:/Users/a.png"), "windows");
+  assert.equal(pathPlatform("\\\\server\\share\\a.png"), "windows");
+  assert.equal(pathPlatform("/home/alan/a.png"), "unix");
 });
 
 test("captureCommand on macos asks for a box only", () => {
