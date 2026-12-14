@@ -111,10 +111,9 @@ test("issueLabel words the count", () => {
   assert.equal(issueLabel(null), "issues ?");
 });
 
-test("canSnip needs a focused terminal on this machine, as snip does", () => {
-  const local = [{ id: "s1", machine: null }];
-  assert.equal(canSnip({ terminal: "t1", space: "s1" }, local), true);
-  assert.equal(canSnip({ terminal: null, space: "s1" }, local), false);
-  assert.equal(canSnip(null, local), false);
-  assert.equal(canSnip({ terminal: "t1", space: "s1" }, [{ id: "s1", machine: "back" }]), false);
+test("canSnip needs a focused terminal on any machine, as snip does", () => {
+  assert.equal(canSnip({ terminal: "t1", space: "s1" }), true);
+  assert.equal(canSnip({ terminal: "back/t1", space: "back/s1" }), true);
+  assert.equal(canSnip({ terminal: null, space: "s1" }), false);
+  assert.equal(canSnip(null), false);
 });
