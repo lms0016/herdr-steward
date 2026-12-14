@@ -8,6 +8,8 @@ test("slugOf reads GitHub remotes in every form, lower-cased", () => {
   assert.equal(slugOf("https://github.com/lms0016/herdr-steward"), "lms0016/herdr-steward");
   assert.equal(slugOf("git@github.com:lms0016/dotfiles.git\n"), "lms0016/dotfiles");
   assert.equal(slugOf("ssh://git@github.com/IMSDSTC/MatterhornL1.git"), "imsdstc/matterhornl1");
+  assert.equal(slugOf("git@github-fleet-pull:lms0016/agent-fleet.git"), "lms0016/agent-fleet");
+  assert.equal(slugOf("git@github.company.example:lms0016/x.git"), null);
   assert.equal(slugOf("git@192.168.4.10:imframework/common.git"), null);
   assert.equal(slugOf(""), null);
   assert.equal(slugOf(null), null);

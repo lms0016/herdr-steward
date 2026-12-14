@@ -6,9 +6,10 @@ const COMPANY = new Set(["intelligent-memory-limited", "im-alanlin"]);
 // Folders under <root>\IM that are not groups: GitLab mirrors, the mail archive, and dot folders.
 const NOT_GROUPS = new Set(["gitlab", "mail"]);
 
-// "owner/name" lower-cased from a github.com or github-im remote; null for anything else.
+// "owner/name" lower-cased from a github.com remote or a github-* SSH alias (github-im,
+// github-fleet-pull, ...); null for anything else.
 export function slugOf(url) {
-  const m = /github(?:\.com|-im)[:/]+([^/\s]+)\/([^/\s]+?)(?:\.git)?\/?$/i.exec(String(url ?? "").trim());
+  const m = /github(?:\.com|-[\w.-]+)[:/]+([^/\s]+)\/([^/\s]+?)(?:\.git)?\/?$/i.exec(String(url ?? "").trim());
   return m ? `${m[1]}/${m[2]}`.toLowerCase() : null;
 }
 
