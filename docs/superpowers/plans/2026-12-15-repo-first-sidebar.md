@@ -461,6 +461,6 @@ test("askMessage carries the words unchanged, on one line, with what Claude can'
 - [ ] **Step 3:** `node --test tests/*.test.js` → PASS；markdownlint 對 README 沒有新的錯誤。
 - [ ] **Step 4: Commit** `docs: describe the repo-first sidebar and menu`，push，開 PR 到 `develop`。
   PR 內文列出一般版驗過的項目，並分開列未驗的。
-- [ ] **Step 5: Mac。** 開 issue 列出待驗項目與指令（掃描、側邊欄展開與窄欄、`Ask Claude…`），依專案規則集中在同一個 issue。
+- [ ] **Step 5: Mac。** 把待驗項目與指令（掃描、側邊欄展開與窄欄、`Ask Claude…`）補進已開著的 Mac issue #52；它若已關閉才開新的。
 - [ ] **Step 6: 合併前問使用者**（這個 repo 沒有 CI）。合併後從主 checkout 部署到 Admin，跑 `check` 與 `status`，
   再驗 `Clone here` 與 `Ask Claude…` 建立的資料夾擁有者是使用者、新 space 開在 Admin 視窗。
