@@ -19,15 +19,17 @@
 - 遠端第一版不做 clone，只開已經有的 repo。
 - 改現有的 `steward-side` 與 `repo-open`，不另寫新側邊欄。
 
-設計者的提案（使用者看這份文件時確認）：
+- 貼網址可以 clone 別人的 repo。
+- 「New project…」開一個 Claude session 來問，不做表單，因為建專案還包含更新 `repos-tree.md` 等事。
+- 快捷鍵不處理：使用者沒有在用 `alt-1`～`alt-9`。
 
-- 「New project…」與貼網址 clone（見「`+` 選單」）。
-- `alt-1`～`alt-9`、上一個／下一個 space 改照畫面順序（見「快捷鍵」）。
+設計者的提案（待使用者確認）：從選單 clone 完，開 Claude 更新 `repos-tree.md`（見「Clone 之後」）。
 
 ## 非目標
 
 - 遠端 clone、在遠端建新專案。
-- 讀取或更新 vault 的 `repos-tree.md`。選單一律現場掃描。
+- mod 自己讀寫 vault 的 `repos-tree.md`。選單一律現場掃描，更新由 Claude session 做。
+- 讓 `alt-1`～`alt-9`、上一個／下一個 space 照畫面順序。它們維持 Herdr 的順序，寫進 README 的已知限制。
 - 掃描第四層以下的 repo（`IM/Gitlab/<群組>/<repo>`）。要開時用「Open a folder…」。
 - 改 Agents 列表與左下角的機器選單。
 
@@ -51,7 +53,7 @@
 | space 順序 | Herdr 固定本機在前、其他機器照名稱，`space.move` 只能在同一台內 |
 | `alt-1`～`alt-9` | 兩個 Windows home 都綁 `space.select:N`，照 Herdr 的順序，不是畫面順序 |
 
-| 側邊欄隱藏時的快捷鍵 | `AGENTS.md` 寫明 mod 的指令只送到顯示中的 mod，所以收不到（讀文件得知，未實測） |
+| 開 space 時帶 Claude 的開場訊息 | 可行，`issue-start` 的 `startIssue` 已經在用 `space.new { argv, task }` |
 
 未驗證：機器斷線時 `spaces()` 還列不列它的 space。
 
@@ -172,33 +174,30 @@ GitHub 上還沒 clone 的
 - 其他一律預設放 `OSS`，可以點選改放別的資料夾。
 - 非 GitHub 的網址原樣使用，資料夾名稱取網址最後一段。
 
+### Clone 之後
+
+照現有流程開 space，但帶 Claude 的開場訊息：說明剛 clone 了哪個 repo、在哪裡，請它更新
+`repos-tree.md`。只點已經有的 repo 時不開 Claude，維持現在的行為。
+
 ### New project…
 
-1. 輸入名稱。搜尋框有文字時直接帶入。
-2. 點選放在哪個資料夾：本機 `Projects` 底下現有的最外層資料夾；點 `IM` 再選組。預設 `SideProjects`。
-3. 按 Create：建資料夾、`git init -b main`，然後開 space。
+在本機的 `Projects` 根目錄開一個 space，啟動 Claude 並帶開場訊息，選單隨即關閉。不做表單。
+搜尋框有文字時，當作暫定名稱寫進訊息。訊息請 Claude：
 
-只在本機建，不建 GitHub repo、不放任何檔案。資料夾已存在時顯示錯誤，不覆寫。
-Windows 上建完要把擁有者改成使用者，與 clone 相同。
+1. 先問使用者要做什麼、專案名稱、放哪個資料夾、要不要建 GitHub repo，問完才動手。
+2. 照全域規範建立專案，並更新 `repos-tree.md`。
+3. 建好後用 `herdr-app do space.new` 在新資料夾開 space。訊息要寫明目前視窗的 home，
+   否則從 Admin 開的 session 會開到一般版去。
 
-## 快捷鍵
-
-畫面順序與 Herdr 的順序不同後，`alt-3` 會跳到不是畫面上第三個的 space。
-`steward-side` 增加「選第 N 個」「下一個」「上一個」指令，照畫面上看得到的 space 計算：
-包含 worktree，不包含標題、不能點選的 repo 名稱，以及收合起來的 space。
-
-按鍵綁在 `layout:steward-main`，原本 `global` 的 `space.select:N` 留著給其他 layout 用。
-側邊欄隱藏時這些鍵沒有作用，寫進 README 的已知限制；展開與窄欄兩種狀態要實測。
-
-`keys.json` 不歸 repo 管，所以部署後要直接改各個 home：Windows 兩個 home 改成一致，Mac 另外改。
+這個對話用的 space 會留在「其他」，由使用者自己關掉。
 
 ## 使用情景
 
 | 情景 | 結果 |
 | --- | --- |
-| 開新專案 | 「New project…」填名稱、選資料夾，建好就開 |
-| 下載某個 OSS | 貼網址，預設 clone 到 `OSS`，完成就開 |
-| 自己在終端機 clone 或建資料夾 | 不必登記，下次按 `+` 就掃得到 |
+| 開新專案 | 「New project…」開 Claude 問清楚，建好、登記好後開新的 space |
+| 下載某個 OSS | 貼網址，預設 clone 到 `OSS`，完成就開，由 Claude 登記到 `repos-tree.md` |
+| 自己在終端機 clone 或建資料夾 | 下次按 `+` 就掃得到；`repos-tree.md` 不會自動更新 |
 | 用終端機開暫存資料夾 | 出現在「其他」 |
 | 關掉某個資料夾底下最後一個 space | 標題一起消失 |
 | 在終端機 `cd` 到別的 repo | space 移到那個 repo 的位置 |
@@ -214,9 +213,10 @@ Windows 上建完要把擁有者改成使用者，與 clone 相同。
   測試資料包含上面驗到的真實路徑：`/mount/seagate/Projects/…`、`~/.herdr/worktrees/…`、
   大小寫與斜線不同的 Windows 路徑。
 - `herdr-app check` 兩個 mod 都要過。
-- 在一般版實際點過：開本機、`c3`、`home` 各一個，貼網址 clone，建新專案，某台斷線。
-- 合併後同步 Admin，驗提權建立的資料夾擁有者正確。
-- macOS 驗掃描、側邊欄與 New project。
+- 在一般版實際點過：開本機、`c3`、`home` 各一個，貼網址 clone，某台斷線，
+  「New project…」從 Claude 提問走到新 space 開好。
+- 合併後同步 Admin，驗 clone 的資料夾擁有者正確，且「New project…」的新 space 開在 Admin 視窗。
+- macOS 驗掃描、側邊欄與「New project…」。
 
 ## 留給實作者
 
