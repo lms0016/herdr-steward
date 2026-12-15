@@ -1,11 +1,13 @@
-// Workspace spaces adapted from Herdr's shipped spaces mod. Worktrees sit under their checkout,
-// grouped by machine when more than one is known. After a space's name, the repo
-// its first terminal is in now, only where unusual: branch, ahead/behind. Agent state lives in the agents list, not here. Click to
-// switch, right-click for its menu, drag to reorder.
+// Workspace spaces adapted from Herdr's shipped spaces mod. steward-side: grouped by the outermost
+// folder under Projects instead of by machine (the rules are in groups.js), worktrees under their
+// checkout. After a space's name, the repo its first terminal is in now, only where unusual:
+// branch, ahead/behind, and its machine when that isn't this one. Agent state lives in the agents
+// list, not here. Click to switch, right-click for its menu.
 
 import { div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { spaces, machines, panes, run, openOverlay, exec, hc, shared, setShared, watchFolder, window, checking, layoutOptions } from "herdr";
+import { arrange, mainOf, noticeOf, placeOf } from "./groups.js";
 
 // Where a space is now: its first terminal's live folder, else where it was made.
 // `ps`: panes(), read once by the caller (each read copies every pane).
@@ -31,9 +33,6 @@ function spaceLocations(sp, ps) {
   return { spaceByTab, locations };
 }
 const RAIL_CELL = 32;
-// steward-side: a new space on this computer goes through repo-open's menu; another machine
-// keeps the plain new space (repo-open only knows this computer's folders).
-const newSpace = (m) => (m ? run("space.new", { machine: m }) : run("mod.open", { name: "repo-open" }));
 // A space's name and its git tail never shrink below this, so a short one ("api")
 // stays readable instead of turning into an ellipsis next to a long branch.
 const SIDE_MIN = 48;
@@ -53,6 +52,11 @@ const FALLBACK = 60000;
 // run out of the app's open files (256 when started from the Dock on macOS) or
 // past a machine core's 16 running execs, and those spaces wait for FALLBACK.
 const AT_ONCE = 6;
+// A space whose folder can't be told yet stays out of the list this long, then goes under Other.
+const WAIT = 1500;
+// Places whose checkout is remembered across restarts; the oldest go first.
+const REMEMBERED = 300;
+const INDENT = 22;
 
 // Both runs, finished: a place isn't done while one of its runs still holds a slot.
 async function both(a, b) {
@@ -109,7 +113,7 @@ export async function coreMachines() {
 export class SpaceList {
   constructor(cx, persist) {
     this.persist = persist;
-    this.git = {}; // location key -> { name, branch, ahead, behind, repo, linked }, null: not a repo
+    this.git = {}; // location key -> { name, branch, ahead, behind, repo, main, linked }, null: not a repo, or unsure
     this.checked = {}; // location key -> when it was last looked at
     this.unsure = new Set(); // locations git couldn't answer for (a machine away)
     this.pending = new Set(); // locations to look at next
@@ -117,12 +121,12 @@ export class SpaceList {
     this.ready = {}; // machine -> its layout was readable at the last look
     this.at = {}; // space -> its location key at the last look
     this.watching = new Map(); // local repos' pending folder watches
-    // Spaces made while this runs wait (at most a moment) for their git, so a
-    // worktree appears under its repo instead of jumping there.
-    this.shown = new Set(spaces().map((s) => s.id));
+    // Spaces wait (at most a moment) for their folder, so a worktree appears under its repo
+    // instead of jumping there.
+    this.shown = new Set();
     this.born = {};
-    this.pressed = null;
-    this.over = null;
+    this.rel = {}; // space -> its repo's path under Projects when last known
+    this.hidden = new Set(); // location keys under folded headings only
     this.activeAt = -1; // the active space's place among the list's children (headers and rows), -1 when not drawn
     this.machines = [];
     this.machinesLoaded = false;
@@ -131,7 +135,9 @@ export class SpaceList {
       if (!this.reconnecting || typeof this.reconnecting !== "object" || Array.isArray(this.reconnecting)) this.reconnecting = {};
       for (const state of Object.values(this.reconnecting)) state.busy = false;
     } catch { this.reconnecting = {}; }
-    try { this.folded = new Set(JSON.parse(localStorage.getItem("machines.folded") ?? "[]")); } catch { this.folded = new Set(); }
+    try { this.folded = new Set(JSON.parse(localStorage.getItem("groups.folded") ?? "[]")); } catch { this.folded = new Set(); }
+    // location key -> { main, linked }: where a worktree belongs, before git answers.
+    try { this.places = JSON.parse(localStorage.getItem("places.main") ?? "{}") ?? {}; } catch { this.places = {}; }
     if (checking()) return;
     this.refreshMachines(cx);
     cx.timer.every(15000, cx => { if (window()?.visible) this.refreshMachines(cx); });
@@ -149,7 +155,7 @@ export class SpaceList {
     for (const s of sp) if (!this.shown.has(s.id)) this.born[s.id] ??= now;
     const due = this.due(now, sp, panes(), ms);
     if (due.size) this.refreshGit(due, cx);
-    if (sp.some((s) => !this.shown.has(s.id)) || this.orderingDue(now, ms)) cx.notify();
+    if (sp.some((s) => !this.shown.has(s.id))) cx.notify();
   }
 
   // Places whose git could have changed: new ones (a new space, a cd), where a
@@ -192,7 +198,7 @@ export class SpaceList {
     const active = window()?.active;
     for (const [key, machine] of placeByKey) {
       if (returned.has(machine)) due.add(key);
-      if (active && (this.git[key] || this.unsure.has(key)) && !this.folded.has(machine)
+      if (active && (this.git[key] || this.unsure.has(key)) && !this.hidden.has(key)
         && now - (this.checked[key] ?? 0) > FALLBACK) due.add(key);
     }
     return due;
@@ -260,8 +266,6 @@ export class SpaceList {
         if (machine.session) args.push("--session", machine.session);
         if (machine.temporary) args.push("--temp");
         await ask(args);
-        this.folded.delete(name);
-        this.save("machines.folded", [...this.folded]);
         delete this.reconnecting[name];
       } catch (e) {
         state.error = String(e.message ?? e);
@@ -309,7 +313,10 @@ export class SpaceList {
         if (!/not a git repository/i.test(r.code !== 0 ? r.stderr : common.stderr)) {
           this.unsure.add(key);
           this.git[key] ??= null;
-        } else this.git[key] = null;
+        } else {
+          this.git[key] = null;
+          this.remember(key, null);
+        }
         return;
       }
       // The repo's own .git folder names it; a worktree's top differs from it.
@@ -320,14 +327,24 @@ export class SpaceList {
       );
       const name = repoName(repo);
       const [ahead, behind] = counts.code === 0 ? counts.stdout.trim().split(/\s+/).map(Number) : [0, 0];
-      const info = { name, branch: branch.code === 0 ? branch.stdout.trim().replace(/^refs\/heads\//, "") : "(detached)", ahead, behind, repo: JSON.stringify([on, repo]), linked: repo !== `${top}/.git` };
+      const info = { name, branch: branch.code === 0 ? branch.stdout.trim().replace(/^refs\/heads\//, "") : "(detached)", ahead, behind, repo: JSON.stringify([on, repo]), main: mainOf(repo), linked: repo !== `${top}/.git` };
       this.git[key] = info;
+      this.remember(key, { main: info.main, linked: info.linked });
       if (!on) this.watch(repo, cx);
     } catch {
       // Couldn't ask (the machine is away): keep what it showed, look again later.
       this.git[key] ??= null;
       this.unsure.add(key);
     }
+  }
+
+  remember(key, place) {
+    const had = this.places[key];
+    if (place ? had?.main === place.main && had.linked === place.linked : !had) return;
+    delete this.places[key];
+    if (place) this.places[key] = place;
+    for (const old of Object.keys(this.places).slice(0, -REMEMBERED)) delete this.places[old];
+    this.save("places.main", this.places);
   }
 
   watch(repo, cx) {
@@ -356,144 +373,115 @@ export class SpaceList {
     openOverlay({ mod: "steward-side", kind: "popup", width: 216, height: 260, props: { menu: "space", space: w.id } });
   }
 
-  orderingDue(now, ms) {
-    return this.ordering && now - this.ordering.at >= 1000
-      && this.ordering.machines.every(name => ms.some(m => m.name === name && m.layout === "ready"));
-  }
-
-  // Spaces in order, each worktree space moved under its main checkout's.
-  ordered(sp, ms) {
+  // The spaces to show, each with the repo it is in as far as known now: from git, else from the
+  // last time git answered there, else where the space was before.
+  placed(sp) {
     const { locations } = spaceLocations(sp, panes());
     const now = Date.now();
-    const list = sp.map((w, i) => {
-      const key = locations[i].key;
-      if (!this.shown.has(w.id) && (key in this.git || now - (this.born[w.id] ??= now) > 1500))
-        this.shown.add(w.id);
-      return { w, i, g: this.git[key] ?? null };
+    return sp.flatMap((w, i) => {
+      const { key, cwd, machine } = locations[i];
+      const info = this.git[key] ?? null;
+      const git = info ?? (key in this.git && !this.unsure.has(key) ? null : undefined);
+      const past = this.places[key];
+      const place = placeOf({ cwd, git, remembered: past?.main });
+      if (place.known) this.rel[w.id] = place.rel;
+      const known = Object.hasOwn(this.rel, w.id);
+      if (known || now - (this.born[w.id] ??= now) > WAIT) this.shown.add(w.id);
+      if (!this.shown.has(w.id)) return [];
+      const at = git === undefined ? past : git;
+      return [{ w, i, key, info, rel: known ? this.rel[w.id] : null,
+        g: at ? { repo: JSON.stringify([machine, at.main]), linked: at.linked } : null }];
     });
-    const mains = new Set(list.filter((r) => r.g && !r.g.linked).map((r) => r.g.repo));
-    const nested = (r) => r.g?.linked && mains.has(r.g.repo);
-    const worktrees = new Map();
-    for (const r of list) {
-      if (!nested(r)) continue;
-      if (!worktrees.has(r.g.repo)) worktrees.set(r.g.repo, []);
-      worktrees.get(r.g.repo).push({ ...r, tree: true });
-    }
-    const out = [];
-    const placed = new Set(); // repos whose worktrees are listed (under the first of its spaces)
-    for (const r of list) {
-      if (nested(r)) continue;
-      out.push({ ...r, tree: false });
-      if (!r.g || r.g.linked || placed.has(r.g.repo)) continue;
-      placed.add(r.g.repo);
-      for (const k of worktrees.get(r.g.repo) ?? []) out.push(k);
-    }
-    // Simulate the batch so later indexes include earlier moves. An attempted
-    // write can lose a sync conflict: allow the echo to settle before retrying.
-    const order = sp.map(w => w.id);
-    const target = out.map(r => r.w.id);
-    const key = JSON.stringify([order, target, ms]);
-    if (order.every((id, i) => id === target[i])) {
-      this.ordering = null;
-    } else if (this.ordering?.key !== key || this.orderingDue(now, ms)) {
-      const moved = new Set();
-      this.ordering = { key, at: Date.now(), machines: [] };
-      for (let i = 0; i < out.length; i++) {
-        const from = order.indexOf(out[i].w.id);
-        if (from === i) continue;
-        run("space.move", { id: out[i].w.id, index: i + 1 });
-        moved.add(out[i].w.machine ?? null);
-        order.splice(i, 0, order.splice(from, 1)[0]);
-      }
-      this.ordering.machines = [...moved];
-    }
-    return out.filter(r => this.shown.has(r.w.id));
   }
 
-  // The rows, under a header per machine once one isn't this computer.
+  // The rows: a heading per outermost folder, then what machines have to say.
   grouped(t, collapsed, sp, ms, colors) {
-    const rows = this.ordered(sp, ms);
-    const fromIndex = this.pressed === null ? -1 : sp.findIndex(s => s.id === this.pressed);
-    const draw = r => {
-      const fill = markFill(t, colors[r.w.id]);
-      return collapsed ? this.compact(r, t, fill) : this.row(r, t, fill, fromIndex, sp);
-    };
-    // Where the active space's row lands among the children this returns: the list scrolls by its direct
-    // children, and machine headers, login notes and loading rows count too.
+    const items = this.placed(sp);
+    const sections = arrange(items);
+    const fillOf = (item) => markFill(t, colors[item.w.id]);
+    this.hidden = new Set();
+    // Where the active space's row lands among the children this returns: the list scrolls by
+    // its direct children, and headings count too.
     this.activeAt = -1;
-    let before = 0;
-    const remote = [...new Set([...rows.map(r => r.w.machine).filter(Boolean), ...this.machines.map(m => m.name), ...Object.keys(this.reconnecting)])].sort();
-    const loading = m => {
-      const layout = ms.find(k => k.name === m)?.layout;
-      return layout === "loading" || (!layout && this.machines.some(k => k.name === m && k.state === "connected"))
-        || sp.some(s => (s.machine ?? null) === m && !this.shown.has(s.id));
-    };
-    const loadingRow = m => h_flex().id(`machine-loading-${m ?? "local"}`).h(28).flex_none().px(collapsed ? 0 : 8).items_center().when(collapsed, el => el.justify_center()).text_size(12).text_color(t.dim).child(collapsed ? "…" : "Loading…");
-    if (!remote.length) {
-      if (loading(null) && !rows.length) return [loadingRow(null)];
-      this.activeAt = rows.findIndex(r => r.w.active);
-      return rows.map(draw);
-    }
-    const machineNames = [null, ...remote];
-    return machineNames.flatMap((m) => {
-      const mine = rows.filter((r) => (r.w.machine ?? null) === m);
+    const out = [];
+    sections.forEach(({ heading, rows }, n) => {
+      const folded = !collapsed && this.folded.has(heading);
+      if (!collapsed) out.push(this.heading(heading, folded, t));
+      else if (n > 0) out.push(div().h(1).w(20).my(4).mx_auto().flex_none().bg(t.border));
+      rows.forEach((row, at) => {
+        if (row.kind === "repo") {
+          if (!collapsed && !folded) out.push(this.repoRow(row, t, fillOf(rows[at + 1].item)));
+          return;
+        }
+        if (folded) { this.hidden.add(row.item.key); return; }
+        if (row.item.w.active) this.activeAt = out.length;
+        out.push(collapsed ? this.compact(row.item, t, fillOf(row.item)) : this.row(row, t, fillOf(row.item)));
+      });
+    });
+    if (!out.length && ms.find((m) => m.name === null)?.layout === "loading")
+      out.push(h_flex().id("spaces-loading").h(28).flex_none().px(collapsed ? 0 : 8).items_center()
+        .when(collapsed, (el) => el.justify_center()).text_size(12).text_color(t.dim).child(collapsed ? "…" : "Loading…"));
+    return [...out, ...this.notices(t, collapsed, ms)];
+  }
+
+  heading(name, folded, t) {
+    return h_flex().id(`group-${name}`).h(26).flex_none().px(8).gap(7).items_center().text_size(11).text_color(t.dim)
+      .cursor_pointer().hover((s) => s.bg(t.hover))
+      .on_click((_e, cx) => {
+        folded ? this.folded.delete(name) : this.folded.add(name);
+        this.save("groups.folded", [...this.folded]);
+        cx.notify();
+      })
+      .child(div().flex_1().truncate().child(name))
+      .child(svg(`mods/workspace-chrome/chevron-${folded ? "right" : "down"}.svg`).size(11).flex_none());
+  }
+
+  // A repo open on several machines: its name once, its spaces under it.
+  repoRow({ rel, name }, t, fill) {
+    return h_flex().id(`repo-${rel.toLowerCase()}`).h(28).px(8).gap(9).flex_none().items_center()
+      .child(lettersOn() ? letterMark(name, fill, 18, 10.5)
+        : h_flex().w(15).flex_none().items_center().justify_center().child(div().size(9).rounded(3).bg(fill)))
+      .child(div().flex_1().min_w(0).truncate().text_color(t.muted).child(name));
+  }
+
+  // One line per machine that isn't simply connected, with the way to fix it.
+  notices(t, collapsed, ms) {
+    const names = [...new Set([...this.machines.map((m) => m.name), ...Object.keys(this.reconnecting)])].sort();
+    return names.flatMap((m) => {
       const repair = this.reconnecting[m];
-      const machine = this.machines.find(k => k.name === m) ?? repair?.machine;
-      const connected = !m || machine?.state === "connected";
-      const rebuilt = this.rebuilt(machine) || !!repair;
-      const login = machine?.state === "needs_login" ? `hc machine login ${m}` : null;
-      const folded = this.folded.has(m);
-      const icon = svg(`mods/workspace-chrome/${m ? "server" : "monitor"}.svg`).size(13).flex_none();
-      const badge = div().absolute().right(-3).bottom(-2).size(6).rounded(3).border_1().border_color(t.chrome).bg(connected ? t.ansi2 : t.dim);
-      const head = h_flex().id(`machine-${m ?? "local"}`).h(26).flex_none().px(collapsed ? 0 : 8).gap(7).items_center().text_size(11).text_color(t.dim)
-        .when(collapsed, el => el.mt(4).w(RAIL_CELL).justify_center().rounded(6).tooltip(login ? `${m} needs a login: run ${login}. Click for Copy.` : m ? `${m} · ${connected ? "connected" : (machine?.state ?? "asleep").replace(/_/g, " ")}` : "This computer"))
-        .cursor_pointer().hover(s => s.bg(t.hover))
-        .on_click((_e, cx) => {
-          if (collapsed && login) { run("app.settings", { section: "machines" }); return; }
-          folded ? this.folded.delete(m) : this.folded.add(m);
-          this.save("machines.folded", [...this.folded]);
-          cx.notify();
-        })
-        .when(machine?.keeps_running_after_logout === false, el => el.child(div().id(`machine-logout-${m}`)
-          .flex_none().text_color(t.blocked).tooltip("Agents stop when you disconnect. Click for the fix.")
-          .on_click((_e, cx) => { cx.stop_propagation(); openOverlay({ mod: "machine-add", kind: "dialog", width: 560 }); }).child("⚠")))
-        .when(!collapsed, el => el.child(icon))
-        .when(collapsed, el => el.child(div().relative().flex_none().child(icon).when(Boolean(m), el => el.child(badge))))
-        .when(!collapsed, el => el.child(div().flex_1().truncate().child(m ?? "This computer"))
-          .when(!connected && !rebuilt && !login, el => el.child(div().flex_none().child((machine?.state ?? "asleep").replace(/_/g, " "))))
-          .when(rebuilt, el => el.child(h_flex().flex_none().gap(3).items_center()
-            .child(div().max_w(140).truncate().child(repair?.error || "rebuilt ·"))
-            .child(div().id(`machine-connect-${m}`).text_color(repair?.error ? t.blocked : t.muted)
-              .hover(s => s.text_color(t.foreground))
-              .tooltip(repair?.error || "This machine was rebuilt or replaced. Click to connect to the new one.")
-              .on_click((_e, cx) => { cx.stop_propagation(); this.reconnect(machine, cx); })
-              .child(repair?.busy ? "Connecting…" : "Connect"))))
-          .when(connected, el => el.child(div().id(`machine-add-${m ?? "local"}`).flex_none().px(4).rounded(4).hover(s => s.bg(t.hover).text_color(t.foreground))
-            .on_click((_e, cx) => { cx.stop_propagation(); newSpace(m); }).child("+")))
-          .child(div().size(6).rounded(3).flex_none().bg(connected ? t.ansi2 : t.dim))
-          .child(svg(`mods/workspace-chrome/chevron-${folded ? "right" : "down"}.svg`).size(11).flex_none()));
-      const empty = h_flex().id(`machine-new-${m ?? "local"}`).h(28).flex_none().px(collapsed ? 0 : 8).gap(7).items_center().rounded(7)
-        .text_size(12).text_color(t.dim).hover(s => s.bg(t.hover).text_color(t.foreground))
-        .on_click(() => newSpace(m))
-        .when(collapsed, el => el.w(RAIL_CELL).rounded(6).justify_center().tooltip(`New space on ${m ?? "this computer"}`)
-          .child(h_flex().size(18).rounded(5).border_1().border_color(t.dim).items_center().justify_center()
-            .child(svg("mods/workspace-chrome/plus.svg").size(10))))
-        .when(!collapsed, el => el.child(svg("mods/workspace-chrome/plus.svg").size(12)).child("New space there"));
-      if (!collapsed && rebuilt) { before += 1; return [head]; }
-      const cell = collapsed ? railCell : (el) => el;
-      const guidance = !collapsed && login ? [v_flex().px(8).pb(6).gap(3).flex_none()
-        .child(div().text_size(11).text_color(t.blocked).child("needs a login: run"))
-        .child(h_flex().gap(5).items_center()
-          .child(div().flex_1().min_w(0).truncate().tooltip(login).text_size(11).text_color(t.muted).child(login))
-          .child(div().id(`machine-login-copy-${m}`).flex_none().px(5).py(2).rounded(4)
-            .text_size(11).text_color(t.foreground).bg(t.raised).cursor_pointer().hover(s => s.bg(t.hover))
-            .on_click((_e, cx) => { cx.stop_propagation(); cx.write_to_clipboard(login); this.copiedLogin = login; cx.notify(); })
-            .child(this.copiedLogin === login ? "Copied" : "Copy")))] : [];
-      const items = [cell(head), ...guidance, ...(folded ? [] : mine.length ? mine.map(draw) : [loading(m) ? loadingRow(m) : cell(empty)])];
-      const first = folded ? -1 : mine.findIndex(r => r.w.active);
-      if (first >= 0) this.activeAt = before + 1 + guidance.length + first;
-      before += items.length;
-      return items;
+      const machine = this.machines.find((k) => k.name === m) ?? repair?.machine;
+      const kind = noticeOf(machine, ms.find((k) => k.name === m)?.layout, repair);
+      if (!kind) return [];
+      const login = `hc machine login ${m}`;
+      const state = (machine?.state ?? "asleep").replace(/_/g, " ");
+      const says = { rebuilt: "rebuilt", login: "needs login", offline: state, logout: "agents stop when you disconnect", loading: "Loading…" }[kind];
+      const icon = svg("mods/workspace-chrome/server.svg").size(13).flex_none();
+      if (collapsed) return [railCell(h_flex().id(`machine-${m}`).mt(4).w(RAIL_CELL).h(26).justify_center().items_center().rounded(6)
+        .text_color(t.dim).cursor_pointer().hover((s) => s.bg(t.hover)).tooltip(`${m} · ${says}`)
+        .on_click(() => run("app.settings", { section: "machines" }))
+        .child(div().relative().flex_none().child(icon)
+          .child(div().absolute().right(-3).bottom(-2).size(6).rounded(3).border_1().border_color(t.chrome).bg(t.dim))))];
+      const head = h_flex().id(`machine-${m}`).h(26).flex_none().px(8).gap(7).items_center().text_size(11).text_color(t.dim)
+        .child(icon)
+        .child(div().flex_1().min_w(0).truncate().child(m))
+        .when(kind === "loading" || kind === "offline" || kind === "login", (el) => el.child(div().flex_none().child(says)))
+        .when(kind === "logout", (el) => el.child(div().id(`machine-logout-${m}`)
+          .flex_none().cursor_pointer().text_color(t.blocked).tooltip("Agents stop when you disconnect. Click for the fix.")
+          .on_click(() => openOverlay({ mod: "machine-add", kind: "dialog", width: 560 })).child("⚠")))
+        .when(kind === "rebuilt", (el) => el.child(h_flex().flex_none().gap(3).items_center()
+          .child(div().max_w(140).truncate().child(repair?.error || "rebuilt ·"))
+          .child(div().id(`machine-connect-${m}`).cursor_pointer().text_color(repair?.error ? t.blocked : t.muted)
+            .hover((s) => s.text_color(t.foreground))
+            .tooltip(repair?.error || "This machine was rebuilt or replaced. Click to connect to the new one.")
+            .on_click((_e, cx) => this.reconnect(machine, cx))
+            .child(repair?.busy ? "Connecting…" : "Connect"))));
+      if (kind !== "login") return [head];
+      return [head, h_flex().px(8).pb(6).gap(5).flex_none().items_center()
+        .child(div().flex_1().min_w(0).truncate().tooltip(login).text_size(11).text_color(t.muted).child(login))
+        .child(div().id(`machine-login-copy-${m}`).flex_none().px(5).py(2).rounded(4)
+          .text_size(11).text_color(t.foreground).bg(t.raised).cursor_pointer().hover((s) => s.bg(t.hover))
+          .on_click((_e, cx) => { cx.write_to_clipboard(login); this.copiedLogin = login; cx.notify(); })
+          .child(this.copiedLogin === login ? "Copied" : "Copy"))];
     });
   }
 
@@ -526,61 +514,37 @@ export class SpaceList {
       .when(g.behind > 0, (el) => el.child(div().flex_none().child(`\u2193${g.behind}`)));
   }
 
-  row({ w, i, g, tree }, t, fill, fromIndex, sp) {
+  row({ item: { w, info }, depth, tree, label }, t, fill) {
     const on = w.active;
     const emoji = EMOJI.exec(w.name)?.[0];
     const letters = lettersOn();
+    // Under a repo line the machine names the space; the line above has the mark and the name.
+    const child = depth === 1 && !tree;
+    const name = child ? label : emoji && !tree ? w.name.slice(emoji.length).trimStart() : w.name;
     return v_flex()
-      .relative()
       .id(`space-${w.id}`)
       .px(8)
-      .h(tree ? 28 : 30)
+      .h(tree || child ? 28 : 30)
       .flex_none()
       .justify_center()
       .rounded(7)
+      .cursor_pointer()
       .when(on, (el) => el.bg(t.selected))
       .when(!on, (el) => el.hover((s) => s.bg(t.hover)))
-      .when(this.pressed === w.id && this.over !== w.id, (el) => el.opacity(0.5))
-      .when(this.pressed !== null && this.over === w.id && this.pressed !== w.id, (el) => el.child(
-        div().absolute().left(0).right(0).h(2).bg(t.accent)
-          .when(fromIndex < i, line => line.bottom(0))
-          .when(fromIndex > i, line => line.top(0)),
-      ))
-      .on_mouse_down("left", () => {
-        this.pressed = w.id;
-        this.over = w.id;
-      })
-      .on_mouse_move((_e, cx) => {
-        if (this.pressed === null) return;
-        const source = sp.find(s => s.id === this.pressed);
-        const over = source && (source.machine ?? null) === (w.machine ?? null) ? w.id : null;
-        if (this.over !== over) {
-          this.over = over;
-          cx.notify();
-        }
-      })
-      .on_mouse_up("left", (_e, cx) => {
-        const from = this.pressed;
-        const over = this.over;
-        this.pressed = null;
-        this.over = null;
-        if (from !== null && over === w.id && from !== w.id) {
-          const index = spaces().findIndex(s => s.id === w.id);
-          if (index !== -1) run("space.move", { id: from, index: index + 1 });
-        } else if (from === w.id) run("space.select", { id: w.id });
-        cx.notify();
-      })
+      .on_click(() => run("space.select", { id: w.id }))
       .on_mouse_down("right", () => this.menu(w))
       .child(
         h_flex()
           .gap(9)
           .items_center()
-          .when(Boolean(tree), el => el.pl(22).child(svg("mods/workspace-chrome/branch.svg").size(13).flex_none().text_color(t.dim)))
-          .when(!tree && letters, el => el.child(letterMark(w.name, fill, 18, 10.5)))
-          .when(!tree && !letters, el => el.child(h_flex().w(15).flex_none().items_center().justify_center()
+          .pl(INDENT * (tree ? Math.max(depth, 1) : depth))
+          .when(tree, el => el.child(svg("mods/workspace-chrome/branch.svg").size(13).flex_none().text_color(t.dim)))
+          .when(!tree && !child && letters, el => el.child(letterMark(w.name, fill, 18, 10.5)))
+          .when(!tree && !child && !letters, el => el.child(h_flex().w(15).flex_none().items_center().justify_center()
             .child(emoji ? div().text_size(13).child(emoji) : div().size(9).rounded(3).bg(fill))))
-          .child(div().flex_initial().min_w(SIDE_MIN).truncate().text_color(on ? t.foreground : t.muted).child(emoji && !tree ? w.name.slice(emoji.length).trimStart() : w.name))
-          .child(g ? this.gitTail(g, tree, w.name, t) : div().flex_1()),
+          .child(div().flex_initial().min_w(SIDE_MIN).truncate().text_color(on ? t.foreground : t.muted).child(name))
+          .child(info ? this.gitTail(info, tree || child, child ? info.name : w.name, t) : div().flex_1())
+          .when(Boolean(label) && !child, el => el.child(div().flex_none().max_w(90).truncate().text_size(11.5).text_color(t.dim).child(label))),
       );
   }
 
@@ -598,7 +562,7 @@ export class SpaceList {
       .when(!w.active, (el) => el.hover((s) => s.bg(t.hover)))
       .on_click(() => run("space.select", { id: w.id }))
       .on_mouse_down("right", () => this.menu(w))
-      .tooltip(w.name)
+      .tooltip(`${w.name} · ${w.machine ?? "This computer"}`)
       // The same mark as the open list (the color dot a size up), so a folded space is still recognised.
       .child(lettersOn() ? letterMark(w.name, fill, 18, 10.5)
         : emoji ? div().text_size(14).child(emoji)
