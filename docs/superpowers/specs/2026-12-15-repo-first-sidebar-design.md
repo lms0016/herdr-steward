@@ -175,8 +175,8 @@ Not cloned yet
   判斷用即時位置，不用 `space.folder`。
 - 打字搜尋後按 Enter：開在 This computer；本機沒有這個 repo 時，等同按那一列的「Clone here」或「Ask Claude」。
   沒有符合的 repo 時，反白移到最下面的「Ask Claude…」，按 Enter 就交給 Claude。
-- 貼上的網址對得到已有的 repo 時，直接列出那個 repo。
   This computer 指目前視窗自己的那一份，在 Admin 視窗就是提權的。
+- 貼上的網址對得到已有的 repo 時，直接列出那個 repo。
 - Clone 只在本機，流程照現有的。位置與網址（設計者的決定）：
   - 別台已經有的，clone 到**相同的相對路徑**，不問組，兩台才會合成同一列。
   - 任何一台都沒有的，照現有的擁有者規則，公司 repo 先點組。
