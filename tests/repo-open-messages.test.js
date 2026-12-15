@@ -20,3 +20,7 @@ test("registerMessage names the repo and its folder", () => {
   const m = registerMessage({ slug: "lms0016/a", path: "D:\\Projects\\SideProjects\\a" });
   for (const said of ["lms0016/a", "D:\\Projects\\SideProjects\\a", "repos-tree.md"]) assert.ok(m.includes(said), said);
 });
+
+test("askMessage leaves the owner command out without a user name", () => {
+  assert.ok(!askMessage({ text: "x", root: "D:\\Projects", appHome: "/h", platform: "windows", user: "" }).includes("icacls"));
+});

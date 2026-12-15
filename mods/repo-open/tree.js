@@ -78,11 +78,20 @@ export function filterTree(tree, text) {
 }
 
 // The space on `machine` showing the repo's main checkout: its terminal is at the top of it, or
-// somewhere inside. Claude's own worktrees are inside too, but are another checkout.
+// somewhere inside. Worktrees kept in .worktrees or .claude/worktrees are inside too, but are
+// another checkout.
 export function spaceFor(spaces, machine, rel) {
   const want = rel.toLowerCase();
   const mine = spaces.filter((s) => (s.machine ?? null) === machine)
     .map((s) => ({ id: s.id, at: relOf(s.cwd)?.toLowerCase() ?? "" }));
   return (mine.find((s) => s.at === want)
-    ?? mine.find((s) => s.at.startsWith(`${want}/`) && !s.at.includes("/.claude/worktrees/")))?.id ?? null;
+    ?? mine.find((s) => s.at.startsWith(`${want}/`) && !/\/\.(claude\/)?worktrees\//.test(s.at)))?.id ?? null;
+}
+
+// Where the highlight goes once rows have arrived: the same row and button, else the first row.
+export function restore(rows, { key, label }) {
+  const at = rows.findIndex((r) => r.key === key);
+  if (at < 0) return { at: 0, col: null };
+  const col = rows[at].buttons.findIndex((b) => b.label === label);
+  return { at, col: col < 0 ? null : col };
 }

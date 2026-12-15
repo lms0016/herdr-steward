@@ -56,3 +56,15 @@ test("spaceFor matches the live folder on that machine, never a worktree", () =>
 test("relOf is the same as steward-side's copy", () => {
   for (const p of ["D:\\Projects\\a\\b", "/mount/x/Projects/a", "C:/Temp", null]) assert.equal(tree.relOf(p), groups.relOf(p));
 });
+test("spaceFor leaves out worktrees kept in the repo's own folder", () => {
+  const s = [{ id: "wt", machine: null, cwd: "D:/Projects/IM/SFT-Flash/StorageTestHub/.worktrees/agent-backup-hub" }];
+  assert.equal(spaceFor(s, null, "IM/SFT-Flash/StorageTestHub"), null);
+});
+
+test("restore finds the highlighted row and button again after rows arrive", () => {
+  const row = (key, ...labels) => ({ key, buttons: labels.map((label) => ({ label })) });
+  const rows = [row("oss/a", "This computer", "c3"), row("new/b", "Clone here"), row("empty", "This computer")];
+  assert.deepEqual(tree.restore(rows, { key: "oss/a", label: "c3" }), { at: 0, col: 1 });
+  assert.deepEqual(tree.restore(rows, { key: "empty", label: null }), { at: 2, col: null });
+  assert.deepEqual(tree.restore(rows, { key: "gone", label: "c3" }), { at: 0, col: null });
+});

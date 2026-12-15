@@ -232,10 +232,6 @@ export class SpaceList {
     });
   }
 
-  rebuilt(machine) {
-    return machine?.state === "unreachable" && /^a different core answers there \("[^"]+"\)$/.test(machine.why ?? "");
-  }
-
   reconnect(machine, cx) {
     const name = machine.name;
     if (this.reconnecting[name]?.busy) return;
@@ -300,7 +296,6 @@ export class SpaceList {
   async check(key, cx) {
     const [on, cwd] = JSON.parse(key);
     this.checked[key] = Date.now();
-    this.unsure.delete(key);
     try {
       // Ref-only reads avoid scanning the worktree or waking its index watch.
       // Two reads: a folder name may itself contain a newline.
@@ -315,6 +310,7 @@ export class SpaceList {
           this.git[key] ??= null;
         } else {
           this.git[key] = null;
+          this.unsure.delete(key);
           this.remember(key, null);
         }
         return;
@@ -328,6 +324,7 @@ export class SpaceList {
       const name = repoName(repo);
       const [ahead, behind] = counts.code === 0 ? counts.stdout.trim().split(/\s+/).map(Number) : [0, 0];
       const info = { name, branch: branch.code === 0 ? branch.stdout.trim().replace(/^refs\/heads\//, "") : "(detached)", ahead, behind, repo: JSON.stringify([on, repo]), main: mainOf(repo), linked: repo !== `${top}/.git` };
+      this.unsure.delete(key); // only now: until git answers, the remembered place stands
       this.git[key] = info;
       this.remember(key, { main: info.main, linked: info.linked });
       if (!on) this.watch(repo, cx);

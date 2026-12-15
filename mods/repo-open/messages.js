@@ -16,7 +16,7 @@ export function askMessage({ text, root, appHome, platform, user, entry }) {
     !said && !entry && "使用者從 Herdr 的 + 選單找你，還沒說要做什麼，先問。",
     "請判斷是要 clone、開新專案，還是別的事；名稱、放哪個資料夾、要不要建 GitHub repo，不清楚的先問再動手。",
     `專案根目錄是 ${root}，別人的 repo 預設放 OSS，新專案預設放 SideProjects。照全域規範做，並更新 repos-tree.md。`,
-    platform === "windows" && `建立或 clone 的資料夾要跑 icacls <資料夾> /setowner ${user} /T /C /Q。`,
+    platform === "windows" && user && `建立或 clone 的資料夾要跑 icacls <資料夾> /setowner ${user} /T /C /Q。`,
     `做完先把環境變數 HERDR_APP_HOME 設成 ${appHome}，再用 herdr-app do space.new --folder <資料夾> 開 space。`,
     "要動別台時用 hc exec --on <機器>；遠端目前只有公開 repo 能用 HTTPS clone，私人 repo 的 SSH 金鑰還不能用，不要反覆嘗試。",
   ].filter(Boolean).join("");

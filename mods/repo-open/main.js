@@ -7,7 +7,7 @@ import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, Scrollbar, ScrollHandle } from "gpui-base";
 import { appHome, exec, hc, run, home, spaces, panes, theme, props, closeOverlay, checking, shared, setShared, pickFolder, notify, window } from "herdr";
 import { scanMachine, findRoot, listRepos, openFolder, openAt, cloneRepo, askClaude } from "./flow.js";
-import { buildTree, filterTree } from "./tree.js";
+import { buildTree, filterTree, restore } from "./tree.js";
 import { destination, sepOf } from "./rules.js";
 
 const KEY = "repo-open";
@@ -34,6 +34,7 @@ export default class RepoOpen extends View {
     this.filter = "";
     this.at = 0;              // the highlighted row among targets()
     this.col = null;          // its highlighted button, null: the one Enter means by default
+    this.moved = false;       // the highlight was put there by hand, so it stays on its row
     this.picked = null;       // a repo waiting for Clone
     this.group = null;
     this.busy = false;
@@ -46,6 +47,7 @@ export default class RepoOpen extends View {
       this.filter = this.input.value();
       this.at = 0;
       this.col = null;
+      this.moved = false;
       this.retree();
       cx.notify();
     });
@@ -59,18 +61,13 @@ export default class RepoOpen extends View {
     });
     cx.spawn(async (cx) => {
       const l = await listRepos(this.io());
-      this.repos = l.repos;
-      this.errors = l.errors;
-      this.retree();
-      cx.notify();
+      this.update(() => { this.repos = l.repos; this.errors = l.errors; }, cx);
     });
     cx.spawn((cx) => this.load(this.machines[0], cx));
     cx.spawn(async (cx) => {
       const c = cache();
       const others = (await this.others()).map(({ name, up }) => this.machine(name, up, c));
-      this.machines = [this.machines[0], ...others];
-      this.retree();
-      cx.notify();
+      this.update(() => { this.machines = [this.machines[0], ...others]; }, cx);
       for (const m of others) if (m.up) cx.spawn((cx) => this.load(m, cx));
     });
   }
@@ -94,11 +91,21 @@ export default class RepoOpen extends View {
   async load(m, cx) {
     let r;
     try { r = await scanMachine(this.io(), m.name); } catch (e) { r = { ok: false, error: String(e?.message ?? e) }; }
-    if (r.ok) {
-      Object.assign(m, { root: r.root, repos: r.repos, groups: r.groups, error: "" });
-      this.store(m);
-    } else m.error = `${m.name ?? HERE}: ${r.error}`;
+    this.update(() => {
+      if (r.ok) {
+        Object.assign(m, { root: r.root, repos: r.repos, groups: r.groups, error: "" });
+        this.store(m);
+      } else m.error = `${m.name ?? HERE}: ${r.error}`;
+    }, cx);
+  }
+
+  // Something loaded: rows may arrive above the highlight, which stays on its row and button.
+  update(change, cx) {
+    const row = this.moved ? this.targets()[this.at] : null;
+    const held = row && { key: row.key, label: row.buttons[this.col]?.label };
+    change();
     this.retree();
+    Object.assign(this, held ? restore(this.targets(), held) : { at: 0, col: null });
     cx.notify();
   }
 
@@ -155,6 +162,7 @@ export default class RepoOpen extends View {
     if (this.busy) return;
     cx.spawn(async (cx) => {
       const root = this.machines[0].root ?? await findRoot(this.io());
+      if (!this.user) this.user = await this.whoami();
       this.finish(() => askClaude(this.io(), root, text, entry), cx);
     });
   }
@@ -162,6 +170,7 @@ export default class RepoOpen extends View {
   // The rows the arrows walk through, each with its buttons.
   targets() {
     const entry = (e) => ({
+      key: `${e.rel}|${e.slug}`,
       entry: e,
       buttons: [
         ...e.at.map((a) => ({ label: a.machine ?? HERE, off: !a.up, machine: a.machine, act: (cx) => this.finish(() => openAt(this.io(), { ...a, rel: e.rel }), cx) })),
@@ -172,9 +181,9 @@ export default class RepoOpen extends View {
     return [
       ...this.tree.folders.flatMap((f) => f.repos.map(entry)),
       ...this.tree.missing.map(entry),
-      { foot: "ask", buttons: [{ label: "Ask Claude…", act: (cx) => this.ask(this.filter, null, cx) }] },
-      { foot: "folder", buttons: [{ label: "Open a folder…", act: (cx) => this.openOther(cx) }] },
-      { foot: "empty", buttons: this.machines.map((m) => ({ label: m.name ?? HERE, off: !m.up, machine: m.name,
+      { key: "ask", buttons: [{ label: "Ask Claude…", act: (cx) => this.ask(this.filter, null, cx) }] },
+      { key: "folder", buttons: [{ label: "Open a folder…", act: (cx) => this.openOther(cx) }] },
+      { key: "empty", buttons: this.machines.map((m) => ({ label: m.name ?? HERE, off: !m.up, machine: m.name,
         act: (cx) => this.finish(() => run("space.new", { machine: m.name ?? "" }), cx) })) },
     ];
   }
@@ -198,6 +207,7 @@ export default class RepoOpen extends View {
     const rows = this.targets();
     this.at = (this.at + by + rows.length) % rows.length;
     this.col = null;
+    this.moved = true;
     const shown = this.childOf(this.at);
     if (shown >= 0) this.scroll.scroll_to_item(shown);
     cx.notify();
@@ -237,6 +247,7 @@ export default class RepoOpen extends View {
     cx.notify();
     cx.spawn(async (cx) => {
       try {
+        if (!this.user) this.user = await this.whoami();
         const r = await cloneRepo(this.io(), here.root, e.repo, this.group, e.rel ?? undefined);
         if (r.ok) {
           const rel = r.path.slice(here.root.length + 1).replace(/\\/g, "/");
@@ -311,7 +322,7 @@ export default class RepoOpen extends View {
         .cursor_pointer()
         .when(i === this.at || (picked && picked.slug === row.entry?.slug), (el) => el.bg(t.hover))
         .hover((s) => s.bg(t.hover))
-        .on_click((_e, cx) => { this.at = i; this.col = null; const b = row.buttons[this.defaultButton(row)]; if (b && !b.off) b.act(cx); cx.notify(); })
+        .on_click((_e, cx) => { this.at = i; this.col = null; this.moved = true; const b = row.buttons[this.defaultButton(row)]; if (b && !b.off) b.act(cx); cx.notify(); })
         .children(content);
 
     const repoLine = (row, i) => line(row, i,
@@ -351,7 +362,8 @@ export default class RepoOpen extends View {
         else if (k === "tab") {
           const row = rows[this.at];
           const count = row.buttons.length;
-          this.col = ((this.col ?? this.defaultButton(row)) + (e.shift ? count - 1 : 1)) % count;
+          this.col = ((this.col ?? this.defaultButton(row)) + (e.modifiers.shift ? count - 1 : 1)) % count;
+          this.moved = true;
           cx.notify();
         } else return;
         cx.stop_propagation();
