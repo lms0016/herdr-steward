@@ -19,15 +19,18 @@ const trim = (p) => String(p).replace(/[\\/]+$/, "");
 export const sepOf = (root) => (String(root).includes("\\") ? "\\" : "/");
 
 // Where a repo is cloned and from which URL. Company repos need a group; without one path is null.
-export function destination(root, owner, name, group) {
+// rel: where another machine already has it, under its own root: the same place here, no group.
+export function destination(root, owner, name, group, rel) {
   const base = trim(root);
   const s = sepOf(root);
   const o = String(owner).toLowerCase();
+  const same = rel ? [base, ...rel.split("/")].join(s) : null;
   if (COMPANY.has(o)) {
+    if (same) return { path: same, url: `git@github-im:${owner}/${name}.git`, needsGroup: false };
     return { path: group ? [base, "IM", group, name].join(s) : null, url: `git@github-im:${owner}/${name}.git`, needsGroup: true };
   }
   const folder = o === "imsdstc" ? "SDSTC" : "SideProjects";
-  return { path: [base, folder, name].join(s), url: `git@github.com:${owner}/${name}.git`, needsGroup: false };
+  return { path: same ?? [base, folder, name].join(s), url: `git@github.com:${owner}/${name}.git`, needsGroup: false };
 }
 
 export function groupChoices(names) {

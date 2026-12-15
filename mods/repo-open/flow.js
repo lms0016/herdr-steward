@@ -3,11 +3,14 @@
 // No "herdr" imports.
 //
 // io = { exec(cmd, args, {timeout?}), run(name, args), home: string, user: string,
-//        platform: "windows" | "macos" | "linux", spaces: {id, folder, machine}[] }
+//        platform: "windows" | "macos" | "linux", appHome: string,
+//        spaces: {id, cwd, machine}[] }  cwd: where the space's first terminal is now
 //
 // Windows does its file work in pwsh; macOS and Linux in sh, with paths passed as "$1".
 
 import { slugOf, destination, groupChoices, sameDir, mergeRepos, ghCommand, quote } from "./rules.js";
+import { askMessage, registerMessage } from "./messages.js";
+import { spaceFor } from "./tree.js";
 
 const ACCOUNTS = ["lms0016", "IM-AlanLin"];
 const REPOS_API = "user/repos?affiliation=owner,collaborator,organization_member&per_page=100";
@@ -150,25 +153,42 @@ export async function listRepos(io) {
 // A space on this computer already showing that folder is selected; otherwise a new one,
 // on this computer even when the focused space is on another machine.
 export function openFolder(io, path) {
-  const s = io.spaces.find((x) => !x.machine && sameDir(x.folder, path));
+  const s = io.spaces.find((x) => !x.machine && sameDir(x.cwd, path));
   if (s) io.run("space.select", { id: s.id });
   else io.run("space.new", { folder: path, machine: "" });
 }
 
-export async function cloneRepo(io, root, repo, group) {
-  const d = destination(root, repo.owner, repo.name, group);
+// A repo of the tree on one of its machines (null: this computer).
+export function openAt(io, { machine, path, rel }) {
+  const id = spaceFor(io.spaces, machine, rel);
+  if (id) io.run("space.select", { id });
+  else io.run("space.new", { folder: path, machine: machine ?? "" });
+}
+
+// Claude for what needs judgement: it starts at the projects root, never inside a repo someone
+// else wrote, whose CLAUDE.md or settings could steer it.
+export function askClaude(io, root, text, entry) {
+  io.run("space.new", { name: "Ask Claude", folder: root, machine: "", argv: ["claude"],
+    task: askMessage({ text, root, appHome: io.appHome, platform: io.platform, user: io.user, entry }) });
+}
+
+export async function cloneRepo(io, root, repo, group, rel) {
+  const d = destination(root, repo.owner, repo.name, group, rel);
   if (!d.path) return fail("Pick a group first.");
   if (await isFolder(io, d.path)) return fail(`${d.path} already exists`);
   // git creates the missing parent folders (SDSTC, SideProjects, a new group) itself.
   const c = await sh(io, "git", ["clone", d.url, d.path], 600_000);
   if (!c.ok) return c;
+  // Claude starts in the new space to add the repo to the list of repos.
+  const open = () => io.run("space.new", { folder: d.path, machine: "", argv: ["claude"],
+    task: registerMessage({ slug: `${repo.owner}/${repo.name}`, path: d.path }) });
   if (!isWindows(io)) {
-    openFolder(io, d.path);
+    open();
     return { ok: true, path: d.path };
   }
   // Herdr Admin is elevated, so the clone belongs to Administrators and an ordinary git
   // would call it dubious ownership: give it to the person instead.
   const own = await sh(io, "icacls", [d.path, "/setowner", io.user, "/T", "/C", "/Q"], 120_000);
-  openFolder(io, d.path);
+  open();
   return own.ok ? { ok: true, path: d.path } : { ok: true, path: d.path, warning: `Owner not changed: ${own.error}` };
 }

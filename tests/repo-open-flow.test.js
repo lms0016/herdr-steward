@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { findRoot, scan, scanMachine, listRepos, openFolder, cloneRepo } from "../mods/repo-open/flow.js";
+import { findRoot, scan, scanMachine, listRepos, openFolder, openAt, cloneRepo, askClaude } from "../mods/repo-open/flow.js";
 
 const ok = (stdout = "") => ({ code: 0, stdout, stderr: "" });
 const fail = (stderr = "boom") => ({ code: 1, stdout: "", stderr });
@@ -104,15 +104,15 @@ test("listRepos keeps the other account's repos when one fails", async () => {
 
 test("openFolder selects a local space already in that folder", () => {
   const io = fakeIo({ spaces: [
-    { id: "remote", folder: "D:\\Projects\\x", machine: "home" },
-    { id: "local", folder: "d:/projects/x/", machine: null },
+    { id: "remote", cwd: "D:\\Projects\\x", machine: "home" },
+    { id: "local", cwd: "d:/projects/x/", machine: null },
   ] });
   openFolder(io, "D:\\Projects\\X");
   assert.deepEqual(io.runs, [{ name: "space.select", args: { id: "local" } }]);
 });
 
 test("openFolder makes a new space otherwise", () => {
-  const io = fakeIo({ spaces: [{ id: "remote", folder: "D:\\Projects\\x", machine: "home" }] });
+  const io = fakeIo({ spaces: [{ id: "remote", cwd: "D:\\Projects\\x", machine: "home" }] });
   openFolder(io, "D:\\Projects\\x");
   assert.deepEqual(io.runs, [{ name: "space.new", args: { folder: "D:\\Projects\\x", machine: "" } }]);
 });
@@ -143,7 +143,9 @@ test("cloneRepo clones over github-im, sets the owner and opens the space", asyn
   assert.equal(clone.line, "git clone git@github-im:Intelligent-Memory-Limited/x.git D:\\P\\IM\\SFT-Flash\\x");
   assert.equal(clone.opts.timeout, 600000);
   assert.ok(io.calls.some((c) => c.line === "icacls D:\\P\\IM\\SFT-Flash\\x /setowner a /T /C /Q"));
-  assert.deepEqual(io.runs, [{ name: "space.new", args: { folder: "D:\\P\\IM\\SFT-Flash\\x", machine: "" } }]);
+  const { task, ...args } = io.runs[0].args;
+  assert.deepEqual(args, { folder: "D:\\P\\IM\\SFT-Flash\\x", machine: "", argv: ["claude"] });
+  for (const said of ["D:\\P\\IM\\SFT-Flash\\x", "repos-tree.md"]) assert.ok(task.includes(said), said);
 });
 
 test("cloneRepo reports the last line of a failed clone and opens nothing", async () => {
@@ -241,7 +243,9 @@ test("cloneRepo on macOS clones to a slash path, skips icacls and opens the spac
   assert.deepEqual(r, { ok: true, path: "/Users/a/Projects/IM/FAE/x" });
   assert.ok(io.calls.some((c) => c.line === "git clone git@github-im:Intelligent-Memory-Limited/x.git /Users/a/Projects/IM/FAE/x"));
   assert.ok(!io.calls.some((c) => c.line.startsWith("icacls") || c.line.startsWith("pwsh")));
-  assert.deepEqual(io.runs, [{ name: "space.new", args: { folder: "/Users/a/Projects/IM/FAE/x", machine: "" } }]);
+  const { task, ...args } = io.runs[0].args;
+  assert.deepEqual(args, { folder: "/Users/a/Projects/IM/FAE/x", machine: "", argv: ["claude"] });
+  for (const said of ["/Users/a/Projects/IM/FAE/x", "repos-tree.md"]) assert.ok(task.includes(said), said);
 });
 
 test("cloneRepo on macOS refuses when the destination exists", async () => {
@@ -299,4 +303,33 @@ test("scanMachine scans this computer without `on`", async () => {
   assert.equal(r.root, "/Users/a/Projects");
   assert.equal(r.repos[0].rel, "x");
   assert.ok(io.calls.every((c) => !("on" in c.opts)));
+});
+
+test("openAt opens on the chosen machine", () => {
+  const io = fakeIo({ spaces: [{ id: "a", machine: null, cwd: "D:\\Projects\\OSS\\a" }] });
+  openAt(io, { machine: null, path: "D:\\Projects\\OSS\\a", rel: "OSS/a" });
+  openAt(io, { machine: "home", path: "/home/alan/Projects/OSS/a", rel: "OSS/a" });
+  assert.deepEqual(io.runs, [{ name: "space.select", args: { id: "a" } },
+    { name: "space.new", args: { folder: "/home/alan/Projects/OSS/a", machine: "home" } }]);
+});
+
+test("askClaude starts at the projects root, never in a clone", () => {
+  const io = { ...fakeIo(), appHome: "C:/Users/a/.config/herdr-admin" };
+  askClaude(io, "D:\\Projects", "https://github.com/sxyazi/yazi");
+  const { task, ...args } = io.runs[0].args;
+  assert.deepEqual(args, { name: "Ask Claude", folder: "D:\\Projects", machine: "", argv: ["claude"] });
+  assert.ok(task.includes("https://github.com/sxyazi/yazi"));
+});
+
+test("askClaude hands over a repo another machine has", () => {
+  const io = { ...fakeIo(), appHome: "/h" };
+  askClaude(io, "D:\\Projects", "", { rel: "OSS/yazi", url: "https://github.com/sxyazi/yazi.git", at: [] });
+  const { task } = io.runs[0].args;
+  for (const said of ["OSS/yazi", "https://github.com/sxyazi/yazi.git"]) assert.ok(task.includes(said), said);
+});
+
+test("cloneRepo puts a repo where another machine has it, without a group", async () => {
+  const io = fakeIo({ rules: [["Test-Path", ok("False")]] });
+  const r = await cloneRepo(io, "D:\\P", company, null, "IM/QRCA/x");
+  assert.deepEqual(r, { ok: true, path: "D:\\P\\IM\\QRCA\\x" });
 });

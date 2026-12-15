@@ -74,3 +74,8 @@ test("destination uses forward slashes under a macOS root", () => {
   assert.equal(destination("/Users/a/Projects", "Intelligent-Memory-Limited", "y", "FAE").path, "/Users/a/Projects/IM/FAE/y");
   assert.equal(destination("/Users/a/Projects", "IMSDSTC", "z").path, "/Users/a/Projects/SDSTC/z");
 });
+
+test("destination keeps the other machine's folder and still rebuilds the URL", () => {
+  assert.deepEqual(destination("D:\\Projects", "Intelligent-Memory-Limited", "X", null, "IM/SFT-Flash/X"),
+    { path: "D:\\Projects\\IM\\SFT-Flash\\X", url: "git@github-im:Intelligent-Memory-Limited/X.git", needsGroup: false });
+});
