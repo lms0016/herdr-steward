@@ -8,7 +8,7 @@
 //
 // Windows does its file work in pwsh; macOS and Linux in sh, with paths passed as "$1".
 
-import { slugOf, destination, groupChoices, sameDir, mergeRepos, ghCommand, quote } from "./rules.js";
+import { slugOf, destination, sameDir, mergeRepos, ghCommand, quote } from "./rules.js";
 import { askMessage, registerMessage } from "./messages.js";
 import { spaceFor } from "./tree.js";
 
@@ -48,7 +48,7 @@ export async function findRoot(io) {
 }
 
 // .git folders one to three levels under root (a .git file is a worktree: skipped), their
-// origin URL read from .git/config, and the folder names under root\IM.
+// origin URL read from .git/config.
 function scanScript(root) {
   return [
     "$ErrorActionPreference = 'SilentlyContinue'",
@@ -57,31 +57,27 @@ function scanScript(root) {
       " $c = Get-Content -LiteralPath (Join-Path $_.FullName 'config') -Raw;" +
       " $u = if ($c -match '(?ms)^\\[remote \"origin\"\\][^\\[]*?^\\s*url\\s*=\\s*(\\S+)') { $Matches[1] } else { '' };" +
       " [pscustomobject]@{ path = $_.Parent.FullName; url = $u } } }",
-    "$groups = @(Get-ChildItem -LiteralPath (Join-Path $r 'IM') -Directory | ForEach-Object Name)",
-    "[pscustomobject]@{ clones = @($clones); groups = $groups } | ConvertTo-Json -Depth 3 -Compress",
+    "[pscustomobject]@{ clones = @($clones) } | ConvertTo-Json -Depth 3 -Compress",
   ].join("; ");
 }
 
-// The same scan in sh, one line per finding: "C<tab>path<tab>url" for a clone, "G<tab>name"
-// for a group. -prune keeps find out of each .git folder; the last line makes a root without
-// an IM folder still a success. The slash after "$1" makes find follow a root that is a symlink.
+// The same scan in sh, one line per finding: "C<tab>path<tab>url". -prune keeps find out of
+// each .git folder; the last line makes a missing root still a success. The slash after "$1"
+// makes find follow a root that is a symlink.
 const POSIX_SCAN = [
   'find "$1/" -mindepth 2 -maxdepth 4 -name .git -type d -prune -print 2>/dev/null | while IFS= read -r g; do',
   '  printf \'C\\t%s\\t%s\\n\' "${g%/.git}" "$(git config --file "$g/config" --get remote.origin.url)"',
   "done",
-  'for d in "$1"/IM/*/; do [ -d "$d" ] || continue; d="${d%/}"; printf \'G\\t%s\\n\' "${d##*/}"; done',
   "exit 0",
 ].join("\n");
 
 function parsePosixScan(out) {
   const clones = [];
-  const groups = [];
   for (const line of String(out).split("\n")) {
     const [kind, a, b] = line.split("\t");
     if (kind === "C" && a) clones.push({ path: a, url: b ?? "" });
-    else if (kind === "G" && a) groups.push(a);
   }
-  return { clones, groups };
+  return { clones };
 }
 
 export async function scan(io, root) {
@@ -101,15 +97,13 @@ export async function scan(io, root) {
 }
 
 function collect(root, data) {
-  const clones = {};
   const repos = [];
   const top = String(root).replace(/[\\/]+$/, "").length;
   for (const c of list(data?.clones)) {
     const slug = slugOf(c?.url);
     if (c?.path) repos.push({ rel: c.path.slice(top).replace(/\\/g, "/").replace(/^\/+/, ""), path: c.path, url: c.url ?? "", slug });
-    if (slug && c.path && !clones[slug]) clones[slug] = c.path;
   }
-  return { ok: true, clones, groups: groupChoices(list(data?.groups).map(String)), repos };
+  return { ok: true, repos };
 }
 
 // The same io on another machine, with its platform and home. /bin/sh only starts on macOS and
@@ -129,7 +123,7 @@ export async function scanMachine(io, machine) {
   if (!there.ok) return there;
   const root = await findRoot(there.io);
   const r = await scan(there.io, root);
-  return r.ok ? { ok: true, root, platform: there.io.platform, repos: r.repos, groups: r.groups } : r;
+  return r.ok ? { ok: true, root, platform: there.io.platform, repos: r.repos } : r;
 }
 
 export async function listRepos(io) {
@@ -172,11 +166,11 @@ export function askClaude(io, root, text, entry) {
     task: askMessage({ text, root, appHome: io.appHome, platform: io.platform, user: io.user, entry }) });
 }
 
-export async function cloneRepo(io, root, repo, group, rel) {
-  const d = destination(root, repo.owner, repo.name, group, rel);
-  if (!d.path) return fail("Pick a group first.");
+export async function cloneRepo(io, root, repo, rel) {
+  const d = destination(root, repo.owner, repo.name, rel);
+  if (!d.path) return fail("Ask Claude where this one goes.");
   if (await isFolder(io, d.path)) return fail(`${d.path} already exists`);
-  // git creates the missing parent folders (SDSTC, SideProjects, a new group) itself.
+  // git creates the missing parent folders (SDSTC, SideProjects) itself.
   const c = await sh(io, "git", ["clone", d.url, d.path], 600_000);
   if (!c.ok) return c;
   // Claude starts in the new space to add the repo to the list of repos.

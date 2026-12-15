@@ -1,7 +1,7 @@
 // The repo tree behind the menu: every machine's clones and the GitHub list in one, the search
 // over it, and the space already showing a repo. Pure functions only (no "herdr" imports).
 
-import { slugOf } from "./rules.js";
+import { destination, slugOf } from "./rules.js";
 
 const OTHER = "Other";
 const slash = (path) => String(path).replace(/\\/g, "/").replace(/\/+$/, "");
@@ -58,7 +58,10 @@ export function buildTree(machines, gh) {
   if (other) list.push(other);
   for (const { repos } of list) repos.sort((a, b) => compareText(a.name, b.name));
   const missing = (gh ?? []).filter((repo) => !cloned.has(repo.slug))
-    .map((repo) => ({ rel: null, name: repo.name, slug: repo.slug, url: "", at: [], clone: "here", repo }));
+    .map((repo) => {
+      const { path, url } = destination("", repo.owner, repo.name);
+      return { rel: null, name: repo.name, slug: repo.slug, url, at: [], clone: path ? "here" : "ask", repo };
+    });
   return { folders: list, missing };
 }
 

@@ -24,3 +24,11 @@ test("registerMessage names the repo and its folder", () => {
 test("askMessage leaves the owner command out without a user name", () => {
   assert.ok(!askMessage({ text: "x", root: "D:\\Projects", appHome: "/h", platform: "windows", user: "" }).includes("icacls"));
 });
+
+test("askMessage for a repo no machine has tells Claude to find its place", () => {
+  const m = askMessage({ text: "", root: "/p", appHome: "/h", platform: "macos", user: "",
+    entry: { rel: null, name: "B", url: "git@github-im:Intelligent-Memory-Limited/B.git" } });
+  assert.ok(m.includes("git@github-im:Intelligent-Memory-Limited/B.git"));
+  assert.match(m, /repos-tree\.md 裡別台放在哪/);
+  assert.ok(!m.includes("null"));
+});

@@ -1,10 +1,8 @@
 // repo-open rules: where a repo is cloned, how remotes are read, how lists merge.
 // Pure functions only (no "herdr" imports), tested in Node.
 
-// Owners whose repos live under <root>\IM\<group> and go over the github-im SSH alias.
+// Owners whose repos live in a folder under <root>\IM and go over the github-im SSH alias.
 const COMPANY = new Set(["intelligent-memory-limited", "im-alanlin"]);
-// Folders under <root>\IM that are not groups: GitLab mirrors, the mail archive, and dot folders.
-const NOT_GROUPS = new Set(["gitlab", "mail"]);
 
 // "owner/name" lower-cased from a github.com remote or a github-* SSH alias (github-im,
 // github-fleet-pull, ...); null for anything else.
@@ -16,27 +14,19 @@ export function slugOf(url) {
 const trim = (p) => String(p).replace(/[\\/]+$/, "");
 
 // The separator a root's paths use: a Windows root has backslashes, a macOS or Linux one has none.
-export const sepOf = (root) => (String(root).includes("\\") ? "\\" : "/");
+const sepOf = (root) => (String(root).includes("\\") ? "\\" : "/");
 
-// Where a repo is cloned and from which URL. Company repos need a group; without one path is null.
-// rel: where another machine already has it, under its own root: the same place here, no group.
-export function destination(root, owner, name, group, rel) {
-  const base = trim(root);
+// Where a repo is cloned and from which URL. rel: where another machine already has it, under its
+// own root: the same place here. Without one a company repo has no path: Claude finds its place.
+export function destination(root, owner, name, rel) {
   const s = sepOf(root);
   const o = String(owner).toLowerCase();
-  const same = rel ? [base, ...rel.split("/")].join(s) : null;
-  if (COMPANY.has(o)) {
-    if (same) return { path: same, url: `git@github-im:${owner}/${name}.git`, needsGroup: false };
-    return { path: group ? [base, "IM", group, name].join(s) : null, url: `git@github-im:${owner}/${name}.git`, needsGroup: true };
-  }
-  const folder = o === "imsdstc" ? "SDSTC" : "SideProjects";
-  return { path: same ?? [base, folder, name].join(s), url: `git@github.com:${owner}/${name}.git`, needsGroup: false };
-}
-
-export function groupChoices(names) {
-  return names
-    .filter((n) => !String(n).startsWith(".") && !NOT_GROUPS.has(String(n).toLowerCase()))
-    .sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }));
+  const company = COMPANY.has(o);
+  const at = rel ?? (company ? null : `${o === "imsdstc" ? "SDSTC" : "SideProjects"}/${name}`);
+  return {
+    path: at && [trim(root), ...at.split("/")].join(s),
+    url: `git@${company ? "github-im" : "github.com"}:${owner}/${name}.git`,
+  };
 }
 
 const norm = (p) => String(p).replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();

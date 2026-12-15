@@ -99,16 +99,16 @@ test("checkRow on a prunable row runs nothing in the folder", async () => {
 
 // The copied scan must agree with repo-open's: one sh output through both.
 test("findClones finds the same folders as repo-open's scan", async () => {
-  const out = "C\t/p/SideProjects/a\tgit@github.com:lms0016/a.git\nC\t/p/OSS/local\t\nG\tFAE\n";
+  const out = "C\t/p/SideProjects/a\tgit@github.com:lms0016/a.git\nC\t/p/OSS/local\t\n";
   const io = fakeIo({ platform: "macos", rules: [["/bin/sh", ok(out)]] });
   const mine = await findClones(io, "/p");
   const theirs = await repoOpen.scan(io, "/p");
   assert.deepEqual(mine, { ok: true, clones: ["/p/SideProjects/a", "/p/OSS/local"] });
-  assert.ok(Object.values(theirs.clones).every((p) => mine.clones.includes(p)));
+  assert.deepEqual(theirs.repos.map((r) => r.path), mine.clones);
 });
 
 test("findClones reads the Windows scan's JSON too", async () => {
-  const out = JSON.stringify({ clones: [{ path: "D:\\Projects\\IM\\FAE\\x", url: "" }], groups: [] });
+  const out = JSON.stringify({ clones: [{ path: "D:\\Projects\\IM\\FAE\\x", url: "" }] });
   const io = fakeIo({ platform: "windows", rules: [["pwsh", ok(out)]] });
   assert.deepEqual(await findClones(io, "D:\\Projects"), { ok: true, clones: ["D:\\Projects\\IM\\FAE\\x"] });
 });

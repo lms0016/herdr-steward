@@ -68,3 +68,9 @@ test("restore finds the highlighted row and button again after rows arrive", () 
   assert.deepEqual(tree.restore(rows, { key: "empty", label: null }), { at: 2, col: null });
   assert.deepEqual(tree.restore(rows, { key: "gone", label: "c3" }), { at: 0, col: null });
 });
+
+test("a company repo no machine has is Claude's to place, others clone here", () => {
+  const t = buildTree([here([])], [gh("lms0016/a"), { slug: "intelligent-memory-limited/b", owner: "Intelligent-Memory-Limited", name: "B", pushedAt: null }]);
+  assert.deepEqual(t.missing.map((e) => [e.name, e.clone, e.url]),
+    [["a", "here", "git@github.com:lms0016/a.git"], ["B", "ask", "git@github-im:Intelligent-Memory-Limited/B.git"]]);
+});

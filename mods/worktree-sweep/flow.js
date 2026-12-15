@@ -49,8 +49,7 @@ function scanScript(root) {
       " $c = Get-Content -LiteralPath (Join-Path $_.FullName 'config') -Raw;" +
       " $u = if ($c -match '(?ms)^\\[remote \"origin\"\\][^\\[]*?^\\s*url\\s*=\\s*(\\S+)') { $Matches[1] } else { '' };" +
       " [pscustomobject]@{ path = $_.Parent.FullName; url = $u } } }",
-    "$groups = @(Get-ChildItem -LiteralPath (Join-Path $r 'IM') -Directory | ForEach-Object Name)",
-    "[pscustomobject]@{ clones = @($clones); groups = $groups } | ConvertTo-Json -Depth 3 -Compress",
+    "[pscustomobject]@{ clones = @($clones) } | ConvertTo-Json -Depth 3 -Compress",
   ].join("; ");
 }
 
@@ -58,7 +57,6 @@ const POSIX_SCAN = [
   'find "$1/" -mindepth 2 -maxdepth 4 -name .git -type d -prune -print 2>/dev/null | while IFS= read -r g; do',
   '  printf \'C\\t%s\\t%s\\n\' "${g%/.git}" "$(git config --file "$g/config" --get remote.origin.url)"',
   "done",
-  'for d in "$1"/IM/*/; do [ -d "$d" ] || continue; d="${d%/}"; printf \'G\\t%s\\n\' "${d##*/}"; done',
   "exit 0",
 ].join("\n");
 

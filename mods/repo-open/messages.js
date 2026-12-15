@@ -7,12 +7,13 @@ export function registerMessage({ slug, path }) {
   return `剛從選單把 ${slug} clone 到 ${path}。請照全域規範把它登記到 repos-tree.md，其他先不要動。`;
 }
 
-// entry: a repo from buildTree that another machine has and this one doesn't.
+// entry: a repo from buildTree that this machine doesn't have; rel: where another one has it.
 export function askMessage({ text, root, appHome, platform, user, entry }) {
   const said = oneLine(text);
   return [
     said && `使用者從 Herdr 的 + 選單交代：「${said}」。`,
-    entry && `使用者在 Herdr 的 + 選單選了別台才有的 ${entry.rel}，origin 是 ${oneLine(entry.url)}，請 clone 到本機的相同位置。`,
+    entry?.rel && `使用者在 Herdr 的 + 選單選了別台才有的 ${entry.rel}，origin 是 ${oneLine(entry.url)}，請 clone 到本機的相同位置。`,
+    entry && !entry.rel && `使用者在 Herdr 的 + 選單選了 ${entry.name}，請用 ${oneLine(entry.url)} clone 到本機。位置你決定：先看 repos-tree.md 裡別台放在哪，沒有就跟同類的 repo 放一起，真的判斷不出來才問。`,
     !said && !entry && "使用者從 Herdr 的 + 選單找你，還沒說要做什麼，先問。",
     "請判斷是要 clone、開新專案，還是別的事；名稱、放哪個資料夾、要不要建 GitHub repo，不清楚的先問再動手。",
     `專案根目錄是 ${root}，別人的 repo 預設放 OSS，新專案預設放 SideProjects。照全域規範做，並更新 repos-tree.md。`,

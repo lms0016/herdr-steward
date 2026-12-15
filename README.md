@@ -183,11 +183,11 @@ Windows 用 `"ctrl-shift-s": "mod.open:snip"`。
 
   | 擁有者 | 位置 | 網址 |
   | --- | --- | --- |
-  | `Intelligent-Memory-Limited`、`IM-AlanLin` | `D:\Projects\IM\<組>\<名稱>`，先點組 | `git@github-im:…` |
   | `IMSDSTC` | `D:\Projects\SDSTC\<名稱>` | `git@github.com:…` |
   | 其他 | `D:\Projects\SideProjects\<名稱>` | `git@github.com:…` |
 
-  組是 `D:\Projects\IM\` 底下現有的資料夾（不含 `Gitlab`、`Mail` 和點開頭的）。
+  公司的 repo（`Intelligent-Memory-Limited`、`IM-AlanLin`）如果連著的機器上都沒有，按鈕會是「Ask Claude」：
+  Claude 查 `repos-tree.md` 決定放 `IM\` 底下哪個資料夾，判斷不出來才問。
   Windows 上 clone 完會把資料夾擁有者改成自己，免得一般權限的 git 報 dubious ownership。
 - 「Ask Claude…」：貼上別人的 repo 網址、描述要開的新專案，或其他要判斷的事。它會在專案根目錄開一個 Claude，
   把搜尋框的文字交給它；它問清楚、做完、登記好後再開新的 Space。對話用的那個 Space 留在 `Other`，自己關掉。

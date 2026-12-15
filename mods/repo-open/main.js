@@ -8,11 +8,11 @@ import { v_flex, h_flex, InputState, Input, Scrollbar, ScrollHandle } from "gpui
 import { appHome, exec, hc, run, home, spaces, panes, theme, props, closeOverlay, checking, shared, setShared, pickFolder, notify, window } from "herdr";
 import { scanMachine, findRoot, listRepos, openFolder, openAt, cloneRepo, askClaude } from "./flow.js";
 import { buildTree, filterTree, restore } from "./tree.js";
-import { destination, sepOf } from "./rules.js";
+import { destination } from "./rules.js";
 
 const KEY = "repo-open";
 const HERE = "This computer";
-// { machines: { [name, "" for this computer]: { root, repos, groups } } }; anything else is an old cache.
+// { machines: { [name, "" for this computer]: { root, repos } } }; anything else is an old cache.
 const cache = () => {
   const c = shared(KEY)?.machines;
   return c && typeof c === "object" && !Array.isArray(c) ? c : {};
@@ -36,7 +36,6 @@ export default class RepoOpen extends View {
     this.col = null;          // its highlighted button, null: the one Enter means by default
     this.moved = false;       // the highlight was put there by hand, so it stays on its row
     this.picked = null;       // a repo waiting for Clone
-    this.group = null;
     this.busy = false;
     this.user = "";
     this.retree();
@@ -74,7 +73,7 @@ export default class RepoOpen extends View {
 
   machine(name, up, c) {
     const had = c[name ?? ""];
-    return { name, up, root: had?.root ?? null, repos: Array.isArray(had?.repos) ? had.repos : [], groups: had?.groups ?? [], error: "" };
+    return { name, up, root: had?.root ?? null, repos: Array.isArray(had?.repos) ? had.repos : [], error: "" };
   }
 
   async others() {
@@ -93,7 +92,7 @@ export default class RepoOpen extends View {
     try { r = await scanMachine(this.io(), m.name); } catch (e) { r = { ok: false, error: String(e?.message ?? e) }; }
     this.update(() => {
       if (r.ok) {
-        Object.assign(m, { root: r.root, repos: r.repos, groups: r.groups, error: "" });
+        Object.assign(m, { root: r.root, repos: r.repos, error: "" });
         this.store(m);
       } else m.error = `${m.name ?? HERE}: ${r.error}`;
     }, cx);
@@ -110,7 +109,7 @@ export default class RepoOpen extends View {
   }
 
   store(m) {
-    setShared(KEY, { machines: { ...cache(), [m.name ?? ""]: { root: m.root, repos: m.repos, groups: m.groups } } });
+    setShared(KEY, { machines: { ...cache(), [m.name ?? ""]: { root: m.root, repos: m.repos } } });
   }
 
   retree() {
@@ -226,7 +225,6 @@ export default class RepoOpen extends View {
 
   pick(entry, cx) {
     if (this.busy) return;
-    if (this.picked?.slug !== entry.slug) this.group = null;
     this.picked = entry;
     this.error = "";
     cx.notify();
@@ -235,7 +233,7 @@ export default class RepoOpen extends View {
   destination() {
     const root = this.machines[0].root;
     const e = this.picked;
-    return e && root ? destination(root, e.repo.owner, e.repo.name, this.group, e.rel ?? undefined) : null;
+    return e && root ? destination(root, e.repo.owner, e.repo.name, e.rel) : null;
   }
 
   clone(cx) {
@@ -248,7 +246,7 @@ export default class RepoOpen extends View {
     cx.spawn(async (cx) => {
       try {
         if (!this.user) this.user = await this.whoami();
-        const r = await cloneRepo(this.io(), here.root, e.repo, this.group, e.rel ?? undefined);
+        const r = await cloneRepo(this.io(), here.root, e.repo, e.rel);
         if (r.ok) {
           const rel = r.path.slice(here.root.length + 1).replace(/\\/g, "/");
           here.repos = [...here.repos, { rel, path: r.path, url: "", slug: e.slug }];
@@ -389,12 +387,6 @@ export default class RepoOpen extends View {
           )
           .child(Scrollbar.vertical("ro-list").absolute().inset_0()),
       )
-      .when(Boolean(picked && dest?.needsGroup), (el) => el.child(
-        h_flex().gap(6).flex_wrap().items_center()
-          .child(div().text_size(12).text_color(t.muted).child("Group"))
-          .children(here.groups.map((g) => chip(`ro-g-${g}`, g, this.group === g, false, (cx) => { this.group = g; this.error = ""; cx.notify(); })))
-          .when(here.groups.length === 0, (el) => el.child(div().text_size(12).text_color(t.blocked).child(`No groups in ${[here.root, "IM"].join(sepOf(here.root ?? ""))}`))),
-      ))
       .when(Boolean(picked && dest?.path), (el) => el.child(
         h_flex().gap(8).items_center().p(6).rounded(6).border(1).border_color(t.border)
           .child(div().flex_1().min_w(0).text_size(12).text_color(t.muted)
