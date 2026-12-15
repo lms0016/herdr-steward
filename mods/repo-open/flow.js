@@ -61,9 +61,9 @@ function scanScript(root) {
 
 // The same scan in sh, one line per finding: "C<tab>path<tab>url" for a clone, "G<tab>name"
 // for a group. -prune keeps find out of each .git folder; the last line makes a root without
-// an IM folder still a success.
+// an IM folder still a success. The slash after "$1" makes find follow a root that is a symlink.
 const POSIX_SCAN = [
-  'find "$1" -mindepth 2 -maxdepth 4 -name .git -type d -prune -print 2>/dev/null | while IFS= read -r g; do',
+  'find "$1/" -mindepth 2 -maxdepth 4 -name .git -type d -prune -print 2>/dev/null | while IFS= read -r g; do',
   '  printf \'C\\t%s\\t%s\\n\' "${g%/.git}" "$(git config --file "$g/config" --get remote.origin.url)"',
   "done",
   'for d in "$1"/IM/*/; do [ -d "$d" ] || continue; d="${d%/}"; printf \'G\\t%s\\n\' "${d##*/}"; done',
@@ -84,7 +84,7 @@ function parsePosixScan(out) {
 export async function scan(io, root) {
   if (!isWindows(io)) {
     const r = await posix(io, POSIX_SCAN, [root], 120_000);
-    return r.ok ? collect(parsePosixScan(r.out)) : r;
+    return r.ok ? collect(root, parsePosixScan(r.out)) : r;
   }
   const r = await pwsh(io, scanScript(root), 120_000);
   if (!r.ok) return r;
@@ -94,16 +94,39 @@ export async function scan(io, root) {
   } catch {
     return fail(`The folder scan printed something that is not JSON: ${r.out.slice(0, 200)}`);
   }
-  return collect(data);
+  return collect(root, data);
 }
 
-function collect(data) {
+function collect(root, data) {
   const clones = {};
+  const repos = [];
+  const top = String(root).replace(/[\\/]+$/, "").length;
   for (const c of list(data?.clones)) {
     const slug = slugOf(c?.url);
+    if (c?.path) repos.push({ rel: c.path.slice(top).replace(/\\/g, "/").replace(/^\/+/, ""), path: c.path, url: c.url ?? "", slug });
     if (slug && c.path && !clones[slug]) clones[slug] = c.path;
   }
-  return { ok: true, clones, groups: groupChoices(list(data?.groups).map(String)) };
+  return { ok: true, clones, groups: groupChoices(list(data?.groups).map(String)), repos };
+}
+
+// The same io on another machine, with its platform and home. /bin/sh only starts on macOS and
+// Linux (a Windows machine may have Git's sh on its PATH), pwsh answers on Windows.
+async function ioOn(io, machine) {
+  if (!machine) return { ok: true, io };
+  const exec = (cmd, args, options) => io.exec(cmd, args, { ...options, on: machine });
+  const unix = await sh({ exec }, "/bin/sh", ["-c", 'printf %s "$HOME"']);
+  if (unix.ok && unix.out.trim()) return { ok: true, io: { ...io, exec, platform: "linux", home: unix.out.trim() } };
+  const win = await pwsh({ exec }, "[Console]::Write($HOME)");
+  return win.ok ? { ok: true, io: { ...io, exec, platform: "windows", home: win.out.trim() } } : win;
+}
+
+// One machine's projects root and the clones under it; null is this computer.
+export async function scanMachine(io, machine) {
+  const there = await ioOn(io, machine);
+  if (!there.ok) return there;
+  const root = await findRoot(there.io);
+  const r = await scan(there.io, root);
+  return r.ok ? { ok: true, root, platform: there.io.platform, repos: r.repos, groups: r.groups } : r;
 }
 
 export async function listRepos(io) {

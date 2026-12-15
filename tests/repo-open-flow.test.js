@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { findRoot, scan, listRepos, openFolder, cloneRepo } from "../mods/repo-open/flow.js";
+import { findRoot, scan, scanMachine, listRepos, openFolder, cloneRepo } from "../mods/repo-open/flow.js";
 
 const ok = (stdout = "") => ({ code: 0, stdout, stderr: "" });
 const fail = (stderr = "boom") => ({ code: 1, stdout: "", stderr });
@@ -56,6 +56,12 @@ test("scan maps GitHub remotes to clones, skips others, filters groups", async (
       "lms0016/dotfiles": "D:\\Projects\\SideProjects\\dotfiles",
     },
     groups: ["FAE", "QRCA"],
+    repos: [
+      { rel: "IM/QRCA/DragonLite", path: "D:\\Projects\\IM\\QRCA\\DragonLite", url: "git@github-im:Intelligent-Memory-Limited/DragonLite.git", slug: "intelligent-memory-limited/dragonlite" },
+      { rel: "SideProjects/dotfiles", path: "D:\\Projects\\SideProjects\\dotfiles", url: "https://github.com/lms0016/dotfiles.git", slug: "lms0016/dotfiles" },
+      { rel: "IM/Gitlab/x", path: "D:\\Projects\\IM\\Gitlab\\x", url: "git@192.168.4.10:x/x.git", slug: null },
+      { rel: "Scratch/nothing", path: "D:\\Projects\\Scratch\\nothing", url: "", slug: null },
+    ],
   });
   assert.ok(io.calls[0].line.includes("'D:\\Projects'"));
 });
@@ -63,7 +69,8 @@ test("scan maps GitHub remotes to clones, skips others, filters groups", async (
 test("scan with one clone (pwsh collapses one-item arrays) still works", async () => {
   const out = JSON.stringify({ clones: { path: "D:\\P\\SideProjects\\a", url: "git@github.com:lms0016/a.git" }, groups: "FAE" });
   const r = await scan(fakeIo({ rules: [["pwsh", ok(out)]] }), "D:\\P");
-  assert.deepEqual(r, { ok: true, clones: { "lms0016/a": "D:\\P\\SideProjects\\a" }, groups: ["FAE"] });
+  assert.deepEqual(r, { ok: true, clones: { "lms0016/a": "D:\\P\\SideProjects\\a" }, groups: ["FAE"],
+    repos: [{ rel: "SideProjects/a", path: "D:\\P\\SideProjects\\a", url: "git@github.com:lms0016/a.git", slug: "lms0016/a" }] });
 });
 
 test("scan reports a failure", async () => {
@@ -180,6 +187,11 @@ test("scan on macOS reads the sh lines into clones and groups", async () => {
       "intelligent-memory-limited/x": "/Users/a/Projects/IM/FAE/x",
     },
     groups: ["FAE"],
+    repos: [
+      { rel: "SideProjects/herdr-steward", path: "/Users/a/Projects/SideProjects/herdr-steward", url: "git@github.com:lms0016/herdr-steward.git", slug: "lms0016/herdr-steward" },
+      { rel: "IM/FAE/x", path: "/Users/a/Projects/IM/FAE/x", url: "git@github-im:Intelligent-Memory-Limited/x.git", slug: "intelligent-memory-limited/x" },
+      { rel: "OSS/local", path: "/Users/a/Projects/OSS/local", url: "", slug: null },
+    ],
   });
   assert.ok(!io.calls.some((c) => c.line.startsWith("pwsh")));
   assert.equal(io.calls[0].line.split(" ").at(-1), "/Users/a/Projects");
@@ -236,4 +248,55 @@ test("cloneRepo on macOS refuses when the destination exists", async () => {
   const io = mac({ rules: [['test -d "$1"', ok("")]] });
   const r = await cloneRepo(io, "/Users/a/Projects", personal, null);
   assert.deepEqual(r, { ok: false, error: "/Users/a/Projects/SideProjects/a already exists" });
+});
+
+test("scanMachine asks a remote Unix machine through sh", async () => {
+  const io = fakeIo({ rules: [['printf %s "$HOME"', ok("/home/alan")],
+    ["find", ok("C\t/home/alan/Projects/OSS/yazi\tgit@github.com:sxyazi/yazi.git\nG\tFAE\n")]] });
+  const r = await scanMachine(io, "home");
+  assert.deepEqual(r.repos, [{ rel: "OSS/yazi", path: "/home/alan/Projects/OSS/yazi",
+    url: "git@github.com:sxyazi/yazi.git", slug: "sxyazi/yazi" }]);
+  assert.equal(r.platform, "linux");
+  assert.ok(io.calls.every((c) => c.opts.on === "home"));
+});
+
+test("scanMachine falls back to Windows when sh cannot start", async () => {
+  const io = fakeIo({ rules: [["sh -c", new Error("cannot start")], ["Test-Path", ok("True")],
+    ["ConvertTo-Json", ok(JSON.stringify({ clones: [{ path: "D:\\Projects\\mine", url: "" }], groups: [] }))]] });
+  const r = await scanMachine(io, "c3");
+  assert.equal(r.root, "D:\\Projects");
+  assert.deepEqual(r.repos, [{ rel: "mine", path: "D:\\Projects\\mine", url: "", slug: null }]);
+});
+
+test("scanMachine reports an unreachable machine", async () => {
+  const io = fakeIo({ rules: [["", new Error("unreachable")]] });
+  assert.deepEqual(await scanMachine(io, "c3"), { ok: false, error: "unreachable" });
+});
+
+test("the sh scan follows a symlinked root", { skip: process.platform === "win32" }, async () => {
+  const { mkdtempSync, mkdirSync, symlinkSync, writeFileSync } = await import("node:fs");
+  const { spawnSync } = await import("node:child_process");
+  const { join } = await import("node:path");
+  const { tmpdir } = await import("node:os");
+  const base = mkdtempSync(join(tmpdir(), "repo-open-link-"));
+  mkdirSync(join(base, "real/OSS/a/.git"), { recursive: true });
+  writeFileSync(join(base, "real/OSS/a/.git/config"), "[core]\n");
+  symlinkSync(join(base, "real"), join(base, "link"));
+  const io = {
+    platform: "linux",
+    async exec(cmd, args) {
+      const r = spawnSync(cmd, args, { encoding: "utf8" });
+      return { code: r.status, stdout: r.stdout, stderr: r.stderr };
+    },
+  };
+  const s = await scan(io, join(base, "link"));
+  assert.deepEqual(s.repos, [{ rel: "OSS/a", path: join(base, "link/OSS/a"), url: "", slug: null }]);
+});
+
+test("scanMachine scans this computer without `on`", async () => {
+  const io = fakeIo({ platform: "macos", home: "/Users/a", rules: [["find", ok("C\t/Users/a/Projects/x\t\n")]] });
+  const r = await scanMachine(io, null);
+  assert.equal(r.root, "/Users/a/Projects");
+  assert.equal(r.repos[0].rel, "x");
+  assert.ok(io.calls.every((c) => !("on" in c.opts)));
 });
