@@ -35,8 +35,8 @@ bash scripts/deploy.sh
 | `mods/pinpoint/` | 在 Herdr 視窗上點一下，把位置與截圖交給 agent（見下方） |
 | `mods/snip/` | 框一塊螢幕，圖片路徑直接貼進正在用的 agent（見下方） |
 | `mods/issue-start/` | 列出當下 Space 那個 repo 的 GitHub issue，選一個就建好 worktree 並請 agent 分析（見下方） |
-| `mods/steward-side/` | 側邊欄：內建 `sheet-side` 0.1.21 的複製版，只改了本機的 `+` 改開 `repo-open`（見下方） |
-| `mods/repo-open/` | 按 Spaces 的 `+` 開的選單：列出兩個 GitHub 帳號的 repo，開已 clone 的、clone 沒有的、開任意資料夾（見下方） |
+| `mods/steward-side/` | 側邊欄：內建 `sheet-side` 0.1.21 的複製版，改成依資料夾分組，`+` 開 `repo-open`（見下方） |
+| `mods/repo-open/` | 按 Spaces 的 `+` 開的選單：列出每台機器上的 repo 與兩個 GitHub 帳號的 repo，選一個、選機器就開；要判斷的事交給 Claude（見下方） |
 | `mods/worktree-sweep/` | 找出所有 repo 的 linked worktree（包含已關掉 Space、看不到的），只讓確定安全的一鍵刪掉（見下方） |
 | `mods/steward-files/` | 右側 Files 面板（內建 `files` 0.1.20 複製版）：檔案右鍵可開到中間分頁、複製路徑、在 Finder／檔案總管顯示（見下方） |
 | `mods/steward-viewer/` | 中間分頁的唯讀檔案檢視器，由 steward-files 的「Open in center」開啟；選一段按 Ask 可直接問 agent（見下方） |
@@ -158,33 +158,50 @@ Windows 用 `"ctrl-shift-s": "mod.open:snip"`。
 
 - macOS 只驗過列出 issue；選 issue 建 worktree 的那段只在 Windows 驗過。
 
-## repo-open
+## steward-side
 
-按側邊欄 Spaces 旁的 `+`、「This computer」那列的 `+`，或指令面板的「Open a repo as a space」：
+側邊欄的 Spaces 依 repo 在 `Projects` 底下的資料夾排，不依機器分組：
 
-- 列出 `lms0016` 與 `IM-AlanLin` 看得到的所有 GitHub repo（自己的、組織的、協作的），已 clone 的排前面，
-  右邊顯示它在專案根目錄底下的哪裡；沒 clone 的顯示最近 push。
-- 點已 clone 的：已經有 Space 開在那裡就切過去，否則開新 Space。
-- 點沒 clone 的：出現「Clone … to …」，按 Clone 後開 Space。位置依擁有者決定：
-
-  | 擁有者 | 位置 | 網址 |
-  | --- | --- | --- |
-  | `Intelligent-Memory-Limited`、`IM-AlanLin` | `D:\Projects\IM\<組>\<名稱>`，先點組 | `git@github-im:…` |
-  | `IMSDSTC` | `D:\Projects\SDSTC\<名稱>` | `git@github.com:…` |
-  | 其他 | `D:\Projects\SideProjects\<名稱>` | `git@github.com:…` |
-
-  組是 `D:\Projects\IM\` 底下現有的資料夾（不含 `Gitlab`、`Mail` 和點開頭的）。
-  Windows 上 clone 完會把資料夾擁有者改成自己，免得一般權限的 git 報 dubious ownership。
-- 「Open a folder…」選任意資料夾開 Space；「New empty space」就是原本的 `+`。
-
-專案根目錄：Windows 是 `D:\Projects`，不存在時改用 `~\Projects`；macOS 一律是 `~/Projects`，
-表格裡的位置改用 `/`。已 clone 的判斷是掃根目錄下三層內的 `.git` 資料夾，
-結果快取起來，下次打開先顯示快取再重掃。
+- 標題是最外層資料夾（`IM`、`OSS`、`SideProjects`…），點一下收合。同一標題內照完整路徑排，所以 `SFT-Flash` 的會排在一起。
+  不在 `Projects` 底下任何資料夾裡的放最後的 `Other`。沒有開 Space 的資料夾與機器不顯示。
+- worktree 縮在自己的 repo 底下。不在這台的 Space 右邊標機器名；同一個 repo 開在兩台以上時，合成一組、每台一行。
+- Space 的位置看第一個終端機現在的資料夾，`cd` 到別的 repo 就會移過去。
+- 機器正常時不顯示；斷線、要登入、重建過、或登出會停止 agent 時，在最下面多一行。
 
 ### 已知限制
 
-- 只做這台電腦；遠端機器那列的 `+` 維持原本的新 Space。
-- macOS 驗過列出 repo 與掃描已 clone 的資料夾；按 Clone 那段只在 Windows 驗過。
+- 不能拖曳調整順序。`alt-1`～`alt-9` 與上一個／下一個 Space 照 Herdr 自己的順序（本機在前、其他機器照名稱），不是畫面順序。
+
+## repo-open
+
+按側邊欄 Spaces 旁的 `+`，或指令面板的「Open a repo as a space」：
+
+- 照資料夾列出每台機器 `Projects` 底下三層內的所有 repo，不論是不是 GitHub 上的。每個 repo 後面是有它的機器，
+  點哪台就開在哪台；那台已經有 Space 開著就切過去。
+- 「Clone here」：這台沒有、但 `lms0016` 或 `IM-AlanLin` 看得到的 repo。按了會先顯示要 clone 到哪裡，再按 Clone。
+  完成後開 Space 並啟動 Claude，請它登記到 `repos-tree.md`。別台已經有的放到相同位置，其他依擁有者決定：
+
+  | 擁有者 | 位置 | 網址 |
+  | --- | --- | --- |
+  | `IMSDSTC` | `D:\Projects\SDSTC\<名稱>` | `git@github.com:…` |
+  | 其他 | `D:\Projects\SideProjects\<名稱>` | `git@github.com:…` |
+
+  公司的 repo（`Intelligent-Memory-Limited`、`IM-AlanLin`）如果連著的機器上都沒有，按鈕會是「Ask Claude」：
+  Claude 查 `repos-tree.md` 決定放 `IM\` 底下哪個資料夾，判斷不出來才問。
+  Windows 上 clone 完會把資料夾擁有者改成自己，免得一般權限的 git 報 dubious ownership。
+- 「Ask Claude…」：貼上別人的 repo 網址、描述要開的新專案，或其他要判斷的事。它會在專案根目錄開一個 Claude，
+  把搜尋框的文字交給它；它問清楚、做完、登記好後再開新的 Space。對話用的那個 Space 留在 `Other`，自己關掉。
+- 「Open a folder…」選這台的任意資料夾；「New empty space」可以選機器。
+- 鍵盤：上下選列，Tab 換按鈕，Enter 執行。沒有符合的 repo 時，Enter 就是「Ask Claude…」。
+
+專案根目錄：Windows 是 `D:\Projects`，不存在時改用 `~\Projects`；macOS 與 Linux 是 `~/Projects`，
+表格裡的位置改用 `/`。掃描結果快取起來，下次打開先顯示快取，掃完一台更新一台；沒連線的機器按鈕變淡、不能按。
+
+### 已知限制
+
+- 只 clone 到這台。別台要 clone 時，公開 repo 可以用「Ask Claude…」，私人 repo 還不行（#60）。
+- `IM/Gitlab/<群組>/<repo>` 在第四層，不會列出來，用「Open a folder…」開。
+- 想在同一台把同一個 repo 開第二個 Space：開空的 Space 再 `cd`。
 
 ## worktree-sweep
 
@@ -337,3 +354,4 @@ Pause 是講完目前這位才停。
 `steward-side` 的基準 commit 是 `chore(steward-side): clone sheet-side 0.1.21 unmodified`。
 Herdr 升級後要合併：重新 `mod.clone` 一份新的 `sheet-side`，和基準 commit 比出官方改了什麼，
 套到 `mods/steward-side/`，再提交一個新的未修改基準方便下次比對。
+`spaces.js` 的 `placed`、`grouped`、`row`、`notices` 是自己寫的（取代官方的 `ordered` 與依機器分組），官方改到那幾段時要自己對。

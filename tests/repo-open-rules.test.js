@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { slugOf, destination, groupChoices, sameDir, mergeRepos, pwshArgs, ghCommand } from "../mods/repo-open/rules.js";
+import { slugOf, destination, sameDir, mergeRepos, pwshArgs, ghCommand } from "../mods/repo-open/rules.js";
 import * as issueStart from "../mods/issue-start/naming.js";
 
 test("slugOf reads GitHub remotes in every form, lower-cased", () => {
@@ -15,23 +15,15 @@ test("slugOf reads GitHub remotes in every form, lower-cased", () => {
   assert.equal(slugOf(null), null);
 });
 
-test("destination routes company repos to IM\\<group> over github-im", () => {
-  assert.deepEqual(destination("D:\\Projects", "Intelligent-Memory-Limited", "foo", "SFT-Flash"),
-    { path: "D:\\Projects\\IM\\SFT-Flash\\foo", url: "git@github-im:Intelligent-Memory-Limited/foo.git", needsGroup: true });
-  assert.deepEqual(destination("D:\\Projects", "IM-AlanLin", "x", null),
-    { path: null, url: "git@github-im:IM-AlanLin/x.git", needsGroup: true });
+test("destination leaves a company repo no machine has without a path", () => {
+  assert.deepEqual(destination("D:\\Projects", "IM-AlanLin", "x"), { path: null, url: "git@github-im:IM-AlanLin/x.git" });
 });
 
 test("destination routes IMSDSTC to SDSTC and the rest to SideProjects", () => {
-  assert.deepEqual(destination("D:\\Projects", "IMSDSTC", "MatterhornL1", null),
-    { path: "D:\\Projects\\SDSTC\\MatterhornL1", url: "git@github.com:IMSDSTC/MatterhornL1.git", needsGroup: false });
-  assert.deepEqual(destination("D:\\Projects\\", "lf2nick", "lioncrew-sniper", "QRCA"),
-    { path: "D:\\Projects\\SideProjects\\lioncrew-sniper", url: "git@github.com:lf2nick/lioncrew-sniper.git", needsGroup: false });
-});
-
-test("groupChoices drops Gitlab, Mail and dot folders and sorts", () => {
-  assert.deepEqual(groupChoices(["SFT-Flash", "gitlab", "Mail", ".claude", "FAE", "playground"]), ["FAE", "playground", "SFT-Flash"]);
-  assert.deepEqual(groupChoices([]), []);
+  assert.deepEqual(destination("D:\\Projects", "IMSDSTC", "MatterhornL1"),
+    { path: "D:\\Projects\\SDSTC\\MatterhornL1", url: "git@github.com:IMSDSTC/MatterhornL1.git" });
+  assert.deepEqual(destination("D:\\Projects\\", "lf2nick", "lioncrew-sniper"),
+    { path: "D:\\Projects\\SideProjects\\lioncrew-sniper", url: "git@github.com:lf2nick/lioncrew-sniper.git" });
 });
 
 test("sameDir ignores case, slash direction and trailing slashes", () => {
@@ -69,8 +61,13 @@ test("ghCommand is the same as issue-start's copy", () => {
 
 test("destination uses forward slashes under a macOS root", () => {
   assert.deepEqual(destination("/Users/a/Projects/", "lms0016", "x"), {
-    path: "/Users/a/Projects/SideProjects/x", url: "git@github.com:lms0016/x.git", needsGroup: false,
+    path: "/Users/a/Projects/SideProjects/x", url: "git@github.com:lms0016/x.git",
   });
-  assert.equal(destination("/Users/a/Projects", "Intelligent-Memory-Limited", "y", "FAE").path, "/Users/a/Projects/IM/FAE/y");
+  assert.equal(destination("/Users/a/Projects", "Intelligent-Memory-Limited", "y", "IM/FAE/y").path, "/Users/a/Projects/IM/FAE/y");
   assert.equal(destination("/Users/a/Projects", "IMSDSTC", "z").path, "/Users/a/Projects/SDSTC/z");
+});
+
+test("destination keeps the other machine's folder and still rebuilds the URL", () => {
+  assert.deepEqual(destination("D:\\Projects", "Intelligent-Memory-Limited", "X", "IM/SFT-Flash/X"),
+    { path: "D:\\Projects\\IM\\SFT-Flash\\X", url: "git@github-im:Intelligent-Memory-Limited/X.git" });
 });
