@@ -75,7 +75,7 @@ test("worktrees follow their checkout on the same machine; an orphan stands alon
     ["OSS", "0 a -", "0t fix-1 -"]);
   assert.deepEqual(show([wt(0, "fix-1", null, "OSS/a")]), ["OSS", "0 fix-1 -"]);
   assert.deepEqual(show([wt(0, "fix-1", "c3", "OSS/a"), sp(1, "a", "c3", "OSS/a"), sp(2, "a", null, "OSS/a")]),
-    ["OSS", "repo a", "1 a This computer", "1 a c3", "2t fix-1 -"]);
+    ["OSS", "repo a", "1 a This computer", "1 a c3", "2t fix-1 c3"]);
 });
 
 test("repos with one name in two folders stay apart", () => {
@@ -97,4 +97,11 @@ test("noticeOf is quiet for a healthy machine", () => {
 test("a lone worktree beside another machine's checkout keeps its own name", () => {
   assert.deepEqual(show([sp(0, "a", null, "OSS/a"), sp(1, "fix-1", "c3", "OSS/a", { g: { linked: true } })]),
     ["OSS", "repo a", "1 a This computer", "1 fix-1 c3 · fix-1"]);
+});
+
+test("a worktree on another machine says which; one on this computer doesn't", () => {
+  const items = (machine) => [sp(0, "a", machine, "OSS/a"), sp(1, "fix-1", machine, "OSS/a", { g: { linked: true } })];
+  const label = (list) => arrange(list)[0].rows.find((r) => r.tree).label;
+  assert.equal(label(items("home")), "home");
+  assert.equal(label(items(null)), null);
 });

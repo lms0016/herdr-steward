@@ -81,7 +81,7 @@ export function arrange(items) {
     const own = (item.w.named || item.g?.linked) && item.w.name !== repo ? ` · ${item.w.name}` : "";
     rows.push({ kind: "space", item, depth: shared ? 1 : 0, tree: false, label: shared ? `${machine ?? HERE}${own}` : machine });
     if (!item.g || !trees.has(item.g.repo)) continue;
-    for (const tree of trees.get(item.g.repo)) rows.push({ kind: "space", item: tree, depth: shared ? 2 : 0, tree: true, label: null });
+    for (const tree of trees.get(item.g.repo)) rows.push({ kind: "space", item: tree, depth: shared ? 2 : 0, tree: true, label: machine });
     trees.delete(item.g.repo);
   }
   const other = sections.get("");
