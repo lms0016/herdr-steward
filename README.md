@@ -164,7 +164,7 @@ Windows 用 `"ctrl-shift-s": "mod.open:snip"`。
 
 - 標題是最外層資料夾（`IM`、`OSS`、`SideProjects`…），點一下收合。同一標題內照完整路徑排，所以 `SFT-Flash` 的會排在一起。
   不在 `Projects` 底下任何資料夾裡的放最後的 `Other`。沒有開 Space 的資料夾與機器不顯示。
-- worktree 縮在自己的 repo 底下。不在這台的 Space 右邊標機器名；同一個 repo 開在兩台以上時，合成一組、每台一行。
+- worktree 縮在自己的 repo 底下。不在這台的 Space 與 worktree 右邊標機器名，沒標就是這台；同一個 repo 開在兩台以上時，合成一組、每台一行。
 - Space 的位置看第一個終端機現在的資料夾，`cd` 到別的 repo 就會移過去。
 - 機器正常時不顯示；斷線、要登入、重建過、或登出會停止 agent 時，在最下面多一行。
 
