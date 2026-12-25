@@ -81,7 +81,6 @@ bash scripts/deploy.sh
   pinpoint 發現有其他 overlay 開著，會改用對話框模式疊在最上面，點對話框裡的位置一樣能指到，
   但**畫面與截圖都會變暗**。不分辨 overlay 類型，所以歡迎頁這類開著時也會變暗。
 - 截圖存在 home 的 `data/pinpoint/`，會一直累積，要自己清。
-- 只在 Windows 驗過。
 
 ## snip
 
@@ -153,10 +152,6 @@ Windows 用 `"ctrl-shift-s": "mod.open:snip"`。
 ```json
 "ctrl-shift-i": "mod.open:issue-start"
 ```
-
-### 已知限制
-
-- macOS 只驗過列出 issue；選 issue 建 worktree 的那段只在 Windows 驗過。
 
 ## steward-side
 
@@ -232,7 +227,6 @@ Windows 用 `"ctrl-shift-s": "mod.open:snip"`。
 ### 已知限制
 
 - 只做這台電腦，遠端機器的 worktree 不列。
-- macOS 驗過；Windows 未驗。
 
 ## steward-files
 
